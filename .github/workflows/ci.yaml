@@ -1,0 +1,58 @@
+name: Notes Service CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify Rust and lock
+        shell: bash
+        run: |
+          rustup show
+          rustc --version
+          cargo --version
+          test -f Cargo.lock || { echo 'Missing committed Cargo.lock: candidate is not qualified'; exit 1; }
+          git ls-files --error-unmatch Cargo.lock
+      - name: Format, lint, test, build
+        shell: bash
+        run: bash scripts/check.sh
+      - name: README marker tests
+        run: python scripts/test-readme-guard.py
+      - name: Native HTTP smoke
+        run: python scripts/smoke-native.py
+  compose:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compose validation and smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f Cargo.lock
+          python scripts/init-dev-secret.py
+          docker compose config --quiet
+          docker compose up --build -d --wait --wait-timeout 120
+          curl --fail --silent http://127.0.0.1:8080/health/live
+          test "$(curl --silent --output /tmp/notes-ready.json --write-out '%{http_code}' http://127.0.0.1:8080/health/ready)" = 503
+          python -c 'import json; assert json.load(open("/tmp/notes-ready.json"))["error"]["code"] == "NOT_READY"'
+          test -z "$(docker compose port postgres 5432 2>/dev/null || true)"
+      - name: Clean isolated CI project
+        if: always()
+        run: docker compose down --volumes --remove-orphans
