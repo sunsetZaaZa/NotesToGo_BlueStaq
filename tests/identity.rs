@@ -228,6 +228,7 @@ async fn all_application_routes_require_an_authenticated_actor() {
     let app=router_with_services(None,None);
     let id="00000000-0000-0000-0000-000000000001";
     for (method,path) in [
+        ("GET","/api/v1/search?q=x".into()),("HEAD","/api/v1/search?q=x".into()),
         ("GET","/api/v1/notes".into()),("POST","/api/v1/notes".into()),
         ("GET",format!("/api/v1/notes/{id}")),("PATCH",format!("/api/v1/notes/{id}")),("DELETE",format!("/api/v1/notes/{id}")),
         ("POST",format!("/api/v1/notes/{id}/move")),("POST",format!("/api/v1/notes/{id}/restore")),
@@ -778,5 +779,81 @@ async fn organization_purge_restore_race_and_older_batches() {
         api(&app,"DELETE",&format!("/api/v1/trash/{rid}?expectedVersion=4&confirm=true"),&a,None,StatusCode::NO_CONTENT).await;
     }
     api(&app,"POST",&format!("{note}/restore"),&a,Some(json!({"expectedVersion":2})),StatusCode::NOT_FOUND).await;
+    task.abort();pool.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; synthetic OIDC"]
+async fn search_filters_pagination_and_revocation() {
+    use notes_service::database::{runtime_pool,schema_ready};
+    assert_eq!(std::env::var("NOTES_TEST_FRESH_DATABASE").as_deref(),Ok("1"));
+    let pool=runtime_pool().unwrap().unwrap();assert!(schema_ready(&pool).await);
+    let (mock,provider,task)=mock().await;let app=router_with_services(Some(pool.clone()),Some(provider));
+    let token=|sub:&str|{let mut c=claims(&mock.issuer);c["sub"]=json!(sub);signed(&c,"one","at+jwt",TEST_PRIVATE_1)};
+    let a=token("search-alice");let b=token("search-bob");let c=token("search-charlie");
+    let bob=api(&app,"GET","/api/v1/users/me",&b,None,StatusCode::OK).await["id"].clone();
+    let root=api(&app,"POST","/api/v1/collections",&a,Some(json!({"name":"Café workspace"})),StatusCode::CREATED).await;
+    let rid=root["id"].as_str().unwrap();let rp=format!("/api/v1/collections/{rid}");
+    let mut ids=Vec::new();
+    for (title,format,content) in [
+        ("Alpha","plain_text",json!({"text":"café notebook"})),
+        ("Beta","markdown",json!({"text":"# café\n\n**notebook**"})),
+        ("Gamma","rich_text",json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"café notebook"}]}]})),
+    ] {
+        let note=api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":title,"contentFormat":format,"contentSchemaVersion":1,"content":content,"collectionId":rid})),StatusCode::CREATED).await;
+        ids.push(note["id"].as_str().unwrap().to_owned());
+    }
+    let private=api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":"Private café notebook","contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"secretneedle"}})),StatusCode::CREATED).await;
+    let tag=api(&app,"POST","/api/v1/tags",&a,Some(json!({"label":"Search fixture"})),StatusCode::CREATED).await;
+    let tag_id=tag["id"].as_str().unwrap();let np=format!("/api/v1/notes/{}",ids[0]);
+    api(&app,"POST",&format!("{np}/tags"),&a,Some(json!({"tagId":tag_id,"expectedVersion":1})),StatusCode::OK).await;
+    let direct=api(&app,"POST",&format!("{np}/shares"),&a,Some(json!({"recipients":[{"userId":bob}]})),StatusCode::CREATED).await;
+    let direct_path=format!("/api/v1/shares/{}",direct["id"].as_str().unwrap());
+    let term="/api/v1/search?q=caf%C3%A9";
+    let hidden=api(&app,"GET",term,&b,None,StatusCode::OK).await;
+    assert_eq!(hidden["items"].as_array().unwrap().len(),1);assert!(hidden["items"][0]["parentId"].is_null());
+    assert!(hidden["items"][0].get("content").is_none());
+    let share=api(&app,"POST",&format!("{rp}/shares"),&a,Some(json!({"recipients":[{"userId":bob,"permissions":{"edit":true}}]})),StatusCode::CREATED).await;
+    let sp=format!("/api/v1/shares/{}",share["id"].as_str().unwrap());
+    let results=api(&app,"GET",term,&b,None,StatusCode::OK).await;
+    assert_eq!(results["items"].as_array().unwrap().len(),4);
+    assert!(!results.to_string().contains(private["id"].as_str().unwrap()));
+    assert_eq!(api(&app,"GET",term,&c,None,StatusCode::OK).await["items"],json!([]));
+    assert_eq!(api(&app,"GET","/api/v1/search?q=secretneedle",&b,None,StatusCode::OK).await["items"],json!([]));
+    assert_eq!(api(&app,"GET",&format!("{term}&type=collection"),&b,None,StatusCode::OK).await["items"][0]["id"],root["id"]);
+    let base=format!("{term}&type=note&sort=name&limit=1");
+    let first=api(&app,"GET",&base,&b,None,StatusCode::OK).await;assert_eq!(first["items"][0]["id"],ids[0]);
+    let cursor=first["nextCursor"].as_str().unwrap();
+    let second=api(&app,"GET",&format!("{base}&cursor={cursor}"),&b,None,StatusCode::OK).await;assert_eq!(second["items"][0]["id"],ids[1]);
+    let third=api(&app,"GET",&format!("{base}&cursor={}",second["nextCursor"].as_str().unwrap()),&b,None,StatusCode::OK).await;assert_eq!(third["items"][0]["id"],ids[2]);assert!(third["nextCursor"].is_null());
+    api(&app,"GET",&format!("{base}&cursor={cursor}"),&c,None,StatusCode::BAD_REQUEST).await;
+    api(&app,"GET",&format!("{base}&favorite=true&cursor={cursor}"),&b,None,StatusCode::BAD_REQUEST).await;
+    for invalid in ["/api/v1/search","/api/v1/search?q=%21%21","/api/v1/search?q=x&cursor=invalid","/api/v1/search?q=x&limit=101","/api/v1/search?q=x&sort=invalid","/api/v1/search?q=x&type=collection&tagId=00000000-0000-0000-0000-000000000001"] {
+        api(&app,"GET",invalid,&b,None,StatusCode::BAD_REQUEST).await;
+    }
+    api(&app,"PUT",&format!("{np}/favorite"),&b,None,StatusCode::NO_CONTENT).await;
+    api(&app,"PUT",&format!("{np}/pin"),&b,None,StatusCode::NO_CONTENT).await;
+    let filtered=format!("/api/v1/notes?collectionId={rid}&tagId={tag_id}&favorite=true&pinned=true");
+    assert_eq!(api(&app,"GET",&filtered,&b,None,StatusCode::OK).await["items"][0]["id"],ids[0]);
+    assert_eq!(api(&app,"GET",&filtered,&a,None,StatusCode::OK).await["items"],json!([]));
+    assert_eq!(api(&app,"GET",&format!("{rp}/notes?tagId={tag_id}&favorite=true"),&b,None,StatusCode::OK).await["items"][0]["id"],ids[0]);
+    // Updating/restoring current content changes search, not the historical index.
+    api(&app,"PATCH",&np,&a,Some(json!({"expectedVersion":2,"contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"replacementneedle"}})),StatusCode::OK).await;
+    assert_eq!(api(&app,"GET","/api/v1/search?q=replacementneedle",&b,None,StatusCode::OK).await["items"][0]["id"],ids[0]);
+    api(&app,"POST",&format!("{np}/revisions/1/restore"),&a,Some(json!({"expectedVersion":3})),StatusCode::OK).await;
+    assert_eq!(api(&app,"GET","/api/v1/search?q=replacementneedle",&b,None,StatusCode::OK).await["items"],json!([]));
+    api(&app,"POST",&format!("{rp}/archive"),&a,Some(json!({"expectedVersion":1})),StatusCode::OK).await;
+    assert_eq!(api(&app,"GET",term,&b,None,StatusCode::OK).await["items"],json!([]));
+    assert_eq!(api(&app,"GET",&format!("{term}&archived=true"),&b,None,StatusCode::OK).await["items"].as_array().unwrap().len(),4);
+    api(&app,"POST",&format!("{rp}/unarchive"),&a,Some(json!({"expectedVersion":2})),StatusCode::OK).await;
+    api(&app,"DELETE",&format!("{sp}?expectedVersion=1"),&a,None,StatusCode::NO_CONTENT).await;
+    assert_eq!(api(&app,"GET",term,&b,None,StatusCode::OK).await["items"][0]["id"],ids[0]);
+    api(&app,"GET",&filtered,&b,None,StatusCode::NOT_FOUND).await;
+    api(&app,"DELETE",&format!("{direct_path}?expectedVersion=1"),&a,None,StatusCode::NO_CONTENT).await;
+    assert_eq!(api(&app,"GET",term,&b,None,StatusCode::OK).await["items"],json!([]));
+    assert_eq!(api(&app,"GET",&format!("{base}&cursor={cursor}"),&b,None,StatusCode::OK).await["items"],json!([]));
+    api(&app,"DELETE",&format!("{np}?expectedVersion=4"),&a,None,StatusCode::NO_CONTENT).await;
+    let owner=api(&app,"GET",&format!("{term}&archived=true"),&a,None,StatusCode::OK).await;
+    assert!(!owner["items"].as_array().unwrap().iter().any(|v|v["id"]==ids[0]));
     task.abort();pool.close().await;
 }
