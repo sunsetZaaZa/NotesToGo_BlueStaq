@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Poll real development discovery, JWKS and API readiness; never accept a fake token."""
+import argparse
+import re
 import json
 import time
 import urllib.error
@@ -26,6 +28,10 @@ def read(url):
 
 
 def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base",default=BASE)
+    args=parser.parse_args()
+    if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]+",args.base): parser.error("Use a loopback API origin")
     if not __debug__:
         raise SystemExit("Qualification must not run with Python assertions disabled")
     deadline = time.monotonic() + 150
@@ -37,10 +43,10 @@ def main():
             assert jwks.startswith(ISSUER) and "?" not in jwks and "#" not in jwks
             keys = read(jwks)["keys"]
             assert any(k.get("kty") == "OKP" and k.get("crv") == "Ed25519" for k in keys)
-            assert read(BASE + "/health/live") == {"status": "live"}
-            assert read(BASE + "/health/ready") == {"status": "ready"}
+            assert read(args.base + "/health/live") == {"status": "live"}
+            assert read(args.base + "/health/ready") == {"status": "ready"}
             try:
-                read(BASE + "/api/v1/identity")
+                read(args.base + "/api/v1/identity")
             except urllib.error.HTTPError as error:
                 assert error.code == 401
                 assert error.headers.get("WWW-Authenticate") == "Bearer"
