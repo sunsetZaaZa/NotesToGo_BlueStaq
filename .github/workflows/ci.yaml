@@ -106,6 +106,7 @@ jobs:
           export NOTES_DB_MAX_CONNECTIONS=10
           cargo test --locked --test database -- --ignored
           cargo test --locked --test identity users_teams_invites_and_isolation -- --ignored
+          cargo test --locked --test authorization -- --ignored
       - name: Remove disposable test database
         if: always()
         run: docker rm -f notes-upgrade-db || true
