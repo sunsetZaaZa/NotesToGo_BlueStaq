@@ -78,7 +78,25 @@ pub async fn visible_parent(tx: &mut Transaction<'_, Postgres>, resource: Uuid) 
     Ok(sqlx::query_scalar("SELECT public.acl_visible_parent($1)").bind(resource).fetch_one(&mut **tx).await?)
 }
 
-/// Start a read-only ACL operation for an already provisioned identity. First
+/// A bounded internal list projection, intentionally without private parent IDs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResourceSummary {
+    pub id: Uuid,
+    pub kind: String,
+    pub version: i64,
+    pub parent: Option<Uuid>,
+}
+
+/// List currently visible resources in stable UUID order. Normal listing filters
+/// archived rows and archived ancestors in NOTE-06/11; this is an ACL projection.
+pub async fn list_visible(tx: &mut Transaction<'_, Postgres>, after: Option<Uuid>, limit: u32) -> Result<Vec<ResourceSummary>, AccessError> {
+    let rows: Vec<(Uuid,String,i64,Option<Uuid>)> = sqlx::query_as(
+        "SELECT id,kind,version,public.acl_visible_parent(id) FROM public.resources WHERE ($1::uuid IS NULL OR id>$1) AND (public.acl_mask(id)&1)=1 ORDER BY id LIMIT $2"
+    ).bind(after).bind(i64::from(limit.clamp(1,100))).fetch_all(&mut **tx).await?;
+    Ok(rows.into_iter().map(|(id,kind,version,parent)|ResourceSummary{id,kind,version,parent}).collect())
+}
+
+/// Start an ACL operation for an already provisioned identity. First
 /// login provisioning still takes the exclusive lock in accounts::Session.
 pub async fn begin_existing_actor<'a>(pool: &'a sqlx::PgPool, actor: &crate::authentication::Actor, write: bool) -> Result<(Transaction<'a, Postgres>, Uuid), AccessError> {
     let mut tx = crate::database::begin_acl(pool, write).await?;
