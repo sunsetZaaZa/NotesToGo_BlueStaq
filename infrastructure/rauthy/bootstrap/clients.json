@@ -1,0 +1,16 @@
+[
+  {
+    "id": "notes-cli",
+    "name": "Notes REST API (development)",
+    "redirect_uris": ["http://127.0.0.1:8765/callback"],
+    "enabled": true,
+    "flows_enabled": ["authorization_code"],
+    "access_token_alg": "EdDSA",
+    "id_token_alg": "EdDSA",
+    "auth_code_lifetime": 60,
+    "access_token_lifetime": 300,
+    "scopes": ["openid"],
+    "default_scopes": ["openid"],
+    "force_mfa": false
+  }
+]
