@@ -1,4 +1,5 @@
 pub mod authentication;
+pub mod authorization;
 pub mod config;
 pub mod database;
 mod accounts;
