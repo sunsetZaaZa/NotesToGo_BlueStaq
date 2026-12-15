@@ -28,13 +28,15 @@ def curl_config_line(key, value):
     return key+' = "'+value.replace('\\','\\\\').replace('"','\\"')+'"\n'
 
 
-def call(method, path, token=None, *, base='http://127.0.0.1:8080', query=None, body=None, file=None):
+def call(method, path, token=None, *, base='http://127.0.0.1:8080', query=None, body=None, file=None, timeout=150, check_headers=False):
     """Return status, raw response. Never print cURL errors or token-bearing configuration."""
     url=base_url(base)+path+('?' + urlencode(query) if query else '')
     if not path.startswith('/') or path.startswith('//') or '?' in path or '#' in path: raise ValueError('Invalid path')
     with tempfile.TemporaryDirectory(prefix='notes-api-') as d:
-        out=Path(d)/'response'; cmd=['curl','--disable','--config','-','--globoff','--noproxy','localhost,127.0.0.1,::1','--silent','--show-error','--max-time','150','--output',str(out),'--write-out','%{http_code}']
+        out=Path(d)/'response'; cmd=['curl','--disable','--config','-','--globoff','--noproxy','localhost,127.0.0.1,::1','--silent','--show-error','--max-time',str(timeout),'--output',str(out),'--write-out','%{http_code}']
         cmd+=['--head'] if method=='HEAD' else ['--request',method]
+        headers_file=Path(d)/'headers'
+        if check_headers: cmd+=['--dump-header',str(headers_file)]
         cfg=curl_config_line('url',url)
         if token: cfg+=curl_config_line('header','Authorization: Bearer '+token)
         if body is not None:
@@ -49,6 +51,13 @@ def call(method, path, token=None, *, base='http://127.0.0.1:8080', query=None, 
             cfg+=curl_config_line('form','file=@"'+str(tmp).replace('\\','\\\\').replace('"','\\"')+'";filename=upload.bin')
         result=subprocess.run(cmd,input=cfg.encode('utf-8'),capture_output=True,check=False)
         if result.returncode: raise RuntimeError(f'cURL transport failed (exit {result.returncode}); no credentials printed')
+        if check_headers:
+            # Last header block is the response, not a proxy CONNECT or 100 Continue.
+            blocks=re.split(rb'\r?\n\r?\n',headers_file.read_bytes().strip())
+            block=blocks[-1]
+            request_ids=re.findall(rb'(?im)^x-request-id:[ \t]*([^\r\n]+)',block)
+            if len(request_ids)!=1 or not re.fullmatch(rb'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}',request_ids[0].strip()):
+                raise RuntimeError('Missing or invalid X-Request-Id')
         return int(result.stdout), b'' if method=='HEAD' else out.read_bytes()
 
 
