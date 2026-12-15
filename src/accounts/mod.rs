@@ -22,7 +22,7 @@ impl From<sqlx::Error> for Fault {
     fn from(_: sqlx::Error) -> Self { UNAVAILABLE }
 }
 fn body<T>(value: std::result::Result<Json<T>, JsonRejection>) -> Result<T> {
-    value.map(|Json(v)|v).map_err(|_|BAD)
+    value.map(|Json(v)|v).map_err(|e|if e.status()==Status::PAYLOAD_TOO_LARGE {Fault(Status::PAYLOAD_TOO_LARGE,"REQUEST_TOO_LARGE","Request body exceeds the size limit.")}else{BAD})
 }
 fn path<T>(value: std::result::Result<Path<T>, PathRejection>) -> Result<T> {
     value.map(|Path(v)|v).map_err(|_|BAD)
@@ -105,12 +105,18 @@ mod profiles;
 mod teams;
 mod invitations;
 mod collections;
+mod note_content;
+mod notes;
 fn ok(value:Value) -> Result<(Status,Value)> { Ok((Status::OK,value)) }
 fn created(value:Value) -> Result<(Status,Value)> { Ok((Status::CREATED,value)) }
 fn empty() -> Result<(Status,Value)> { Ok((Status::NO_CONTENT,Value::Null)) }
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
+        .route("/api/v1/notes",get(notes::list).post(notes::create).layer(axum::extract::DefaultBodyLimit::max(3*1024*1024)))
+        .route("/api/v1/notes/{id}",get(notes::get_note).patch(notes::update).delete(notes::remove).layer(axum::extract::DefaultBodyLimit::max(3*1024*1024)))
+        .route("/api/v1/notes/{id}/move",post(notes::move_note))
+        .route("/api/v1/notes/{id}/restore",post(notes::restore))
         .route("/api/v1/collections",get(collections::list).post(collections::create))
         .route("/api/v1/collections/{id}",get(collections::get_collection).patch(collections::update).delete(collections::remove))
         .route("/api/v1/collections/{id}/children",get(collections::children))
