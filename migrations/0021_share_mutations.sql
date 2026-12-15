@@ -33,7 +33,7 @@ END $$;
 -- All operations run under the same exclusive lock as content writes. The
 -- runtime can never write share tables directly. Request entries are normalized
 -- by Rust to {userId,mask,sourceGrantId}; repeat authority checks here.
-CREATE FUNCTION public.share_mutate(op text,target uuid,target_kind text,expected bigint,entries jsonb,member uuid,request_id uuid) RETURNS uuid
+CREATE FUNCTION public.share_mutate(op text,target uuid,target_kind text,expected bigint,entries jsonb,member_key uuid,request_id uuid) RETURNS uuid
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE actor uuid:=public.collection_write_actor(); s public.shares; r public.resources;
  g public.share_recipients; item record; old_mask integer; source_id uuid; ids uuid[]:=ARRAY[]::uuid[];
@@ -47,7 +47,7 @@ BEGIN
   s.id:=gen_random_uuid();s.resource_id:=r.id;s.owner_id:=r.owner_id;s.resource_kind:=r.kind;s.grantor_id:=actor;
  ELSE
   IF op='leave' THEN
-   SELECT * INTO g FROM public.share_recipients WHERE id=member AND recipient_id=actor AND revoked_at IS NULL;
+   SELECT * INTO g FROM public.share_recipients WHERE id=member_key AND recipient_id=actor AND revoked_at IS NULL;
    IF NOT FOUND THEN RAISE SQLSTATE 'P0404'; END IF;
    SELECT * INTO s FROM public.shares WHERE id=g.share_id AND id=target;
    remove_id:=g.id;
@@ -86,7 +86,7 @@ BEGIN
   INSERT INTO public.shares(id,resource_id,owner_id,resource_kind,grantor_id) VALUES(s.id,s.resource_id,s.owner_id,s.resource_kind,s.grantor_id);
  END IF;
  IF op='remove' THEN
-  SELECT id INTO remove_id FROM public.share_recipients WHERE share_id=share_key AND recipient_id=member AND revoked_at IS NULL;
+  SELECT id INTO remove_id FROM public.share_recipients WHERE share_id=share_key AND recipient_id=member_key AND revoked_at IS NULL;
   IF NOT FOUND THEN RAISE SQLSTATE 'P0404'; END IF;
  END IF;
  -- Remove omitted, individually removed, or all recipients. Persist revocation

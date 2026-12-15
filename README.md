@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-08 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present; public share management remains NOTE-09. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
+**NOTE-09 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -27,6 +27,8 @@ Add personal project notes here.
 - [NOTE-06 report](docs/implementation/NOTE-06.md)
 - [NOTE-07 report](docs/implementation/NOTE-07.md)
 - [NOTE-08 report](docs/implementation/NOTE-08.md)
+- [NOTE-09 report](docs/implementation/NOTE-09.md)
+- [Sharing API contracts and examples](docs/SHARING.md)
 - [Revision API contracts and examples](docs/REVISIONS.md)
 - [Notes API, content schema and examples](docs/NOTES.md)
 - [Collections API contracts and cURL examples](docs/COLLECTIONS.md)
@@ -62,7 +64,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-08-revisions Notes_Service_NOTE-08.bundle notes-service
+git clone -b feature/NOTE-09-sharing Notes_Service_NOTE-09.bundle notes-service
 cd notes-service
 ```
 
@@ -124,7 +126,7 @@ Stop with `docker compose down` (named DB volume retained). **Do not run `docker
 
 | Name | Default | Meaning |
 |---|---|---|
-| `NOTES_ENV` | none | Must be `development` at NOTE-08; otherwise startup fails |
+| `NOTES_ENV` | none | Must be `development` at NOTE-09; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
@@ -198,6 +200,32 @@ See [COLLECTIONS.md](docs/COLLECTIONS.md) for full permissions, parameters, resp
 | GET | `/api/v1/notes/{id}/revisions/{version}` | version (positive integer) | 200 historical snapshot |
 | GET | `/api/v1/notes/{id}/revisions/compare` | fromVersion, toVersion | 200 two snapshots and changed fields |
 | POST | `/api/v1/notes/{id}/revisions/{version}/restore` | expectedVersion | 200 full note (new version) |
+| GET | `/api/v1/notes/{id}/shares` | after?, limit? | 200 share page |
+| POST | `/api/v1/notes/{id}/shares` | recipients | 201 share detail |
+| GET | `/api/v1/collections/{id}/shares` | after?, limit? | 200 share page |
+| POST | `/api/v1/collections/{id}/shares` | recipients | 201 share detail |
+| GET | `/api/v1/shares/{id}` | share ID | 200 share detail |
+| PATCH | `/api/v1/shares/{id}` | expectedVersion, recipients (complete replacement) | 200 share detail |
+| DELETE | `/api/v1/shares/{id}` | expectedVersion query | 204 |
+| GET | `/api/v1/shares/{id}/recipients` | share ID | 200 version and recipients |
+| POST | `/api/v1/shares/{id}/recipients` | expectedVersion, recipients | 200 share detail |
+| PATCH | `/api/v1/shares/{id}/recipients/{userId}` | expectedVersion, permissions (full replacement) | 200 share detail |
+| DELETE | `/api/v1/shares/{id}/recipients/{userId}` | expectedVersion query | 204 |
+| DELETE | `/api/v1/shares/{id}/grants/{grantId}/leave` | expectedVersion query | 204 |
+| GET | `/api/v1/shares/{id}/history` | after?, limit? | 200 audit page |
+| GET | `/api/v1/shared-with-me` | after?, limit? | 200 own incoming grant page |
+| GET | `/api/v1/shared-by-me` | after?, limit? | 200 outgoing share page |
+
+Sharing defaults to read only. An owner may grant any applicable flags; non-owners must name a specific valid `sourceGrantId`. Read/edit do not imply share, and share does not imply delegation. Each mutation except creation needs the current share version; each affected downstream configuration gets a new version. Revocation and downgrade are permanent until an explicit authorized change, not revived by unrelated upgrades. See [SHARING.md](docs/SHARING.md) for every permission, request/response schema, cURL examples for all endpoints and Postman/Bruno/PowerShell instructions. No team-wide access by default. API access controls cannot prevent external copying of readable content.
+
+```bash
+# USER_ID is the recipient's application UUID. Example: owner grants edit but not share.
+curl -fsS -X POST "$BASE_URL/api/v1/notes/$NOTE_ID/shares" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d "{\"recipients\":[{\"userId\":\"$USER_ID\",\"permissions\":{\"edit\":true}}]}"
+# SHARE_ID and version from the create response. Explicitly enable sharing.
+curl -fsS -X PATCH "$BASE_URL/api/v1/shares/$SHARE_ID/recipients/$USER_ID" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"expectedVersion":1,"permissions":{"edit":true,"share":true}}'
+curl -fsS "$BASE_URL/api/v1/shared-with-me" -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -fsS "$BASE_URL/api/v1/shared-by-me" -H "Authorization: Bearer $ACCESS_TOKEN"
+```
 
 Revision reads require read + readHistory; historical content restoration also requires edit. Restoring creates a new version, never changes shares or placement. Authorized stale note and collection mutations return current and expected versions in the 409 error. See [REVISIONS.md](docs/REVISIONS.md) for complete response properties, errors and cURL/PowerShell/Postman/Bruno usage.
 
@@ -290,7 +318,7 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-08 extends the NOTE-07 candidate branch. None of `note-01` through `note-08` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-09 extends the NOTE-08 candidate branch. None of `note-01` through `note-09` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 

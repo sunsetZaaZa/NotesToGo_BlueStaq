@@ -1,5 +1,11 @@
 # Changelog
 
+## NOTE-09 candidate (unqualified)
+
+- Add editable note and collection share configurations, per-recipient permissions, source-bound delegation, individual leave and share history.
+- Persist transitive revocation and capability downgrades without altering independent paths or automatically reactivating old grants.
+- Add authenticated sharing endpoints, OpenAPI contracts, cURL instructions, synthetic OIDC/PostgreSQL race and dormant-grant regression tests (not executed here).
+
 ## NOTE-08 candidate (unqualified)
 
 - Add revision listing, detail, structured comparison and content-only restoration with separate history permission.
