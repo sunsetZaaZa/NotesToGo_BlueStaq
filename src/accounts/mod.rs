@@ -118,6 +118,7 @@ mod note_content;
 mod notes;
 mod revisions;
 mod shares;
+mod organization;
 fn ok(value:Value) -> Result<(Status,Value)> { Ok((Status::OK,value)) }
 fn created(value:Value) -> Result<(Status,Value)> { Ok((Status::CREATED,value)) }
 fn empty() -> Result<(Status,Value)> { Ok((Status::NO_CONTENT,Value::Null)) }
@@ -149,6 +150,22 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/v1/shares/{id}/history",get(shares::history))
         .route("/api/v1/shared-with-me",get(shares::incoming))
         .route("/api/v1/shared-by-me",get(shares::outgoing))
+        .route("/api/v1/tags",get(organization::list_tags).post(organization::create_tag))
+        .route("/api/v1/tags/{id}",patch(organization::update_tag).delete(organization::delete_tag))
+        .route("/api/v1/notes/{id}/tags",get(organization::note_tags).post(organization::assign_tag))
+        .route("/api/v1/notes/{id}/tags/{tagId}",delete(organization::remove_tag))
+        .route("/api/v1/notes/{id}/favorite",axum::routing::put(organization::note_favorite).delete(organization::note_unfavorite))
+        .route("/api/v1/notes/{id}/pin",axum::routing::put(organization::note_pin).delete(organization::note_unpin))
+        .route("/api/v1/collections/{id}/favorite",axum::routing::put(organization::collection_favorite).delete(organization::collection_unfavorite))
+        .route("/api/v1/collections/{id}/pin",axum::routing::put(organization::collection_pin).delete(organization::collection_unpin))
+        .route("/api/v1/favorites",get(organization::favorites))
+        .route("/api/v1/pins",get(organization::pins))
+        .route("/api/v1/notes/{id}/archive",post(organization::archive_note))
+        .route("/api/v1/notes/{id}/unarchive",post(organization::unarchive_note))
+        .route("/api/v1/notes/{id}/duplicate",post(organization::duplicate_note))
+        .route("/api/v1/collections/{id}/duplicate",post(organization::duplicate_collection))
+        .route("/api/v1/trash",get(organization::trash))
+        .route("/api/v1/trash/{id}",delete(organization::purge))
         .route("/api/v1/users/me",get(profiles::me).patch(profiles::update))
         .route("/api/v1/users/directory",get(profiles::directory))
         .route("/api/v1/teams",get(teams::list).post(teams::create))

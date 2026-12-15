@@ -23,7 +23,7 @@ impl From<crate::authorization::AccessError> for Fault {
 }
 const COLLECTION: &str = "jsonb_build_object('id',r.id,'ownerId',r.owner_id,'createdBy',r.created_by,'parentId',public.acl_visible_parent(r.id),'name',c.name,'description',c.description,'version',r.version,'archivedAt',r.archived_at,'effectivelyArchived',public.collection_effectively_archived(r.id),'createdAt',r.created_at,'updatedAt',r.updated_at,'permissions',public.acl_mask(r.id))";
 const NOTE: &str = "jsonb_build_object('id',r.id,'ownerId',r.owner_id,'createdBy',r.created_by,'parentId',public.acl_visible_parent(r.id),'title',n.title,'contentFormat',n.content_format,'contentSchemaVersion',n.content_schema_version,'version',r.version,'archivedAt',r.archived_at,'effectivelyArchived',public.collection_effectively_archived(r.id),'createdAt',r.created_at,'updatedAt',r.updated_at,'permissions',public.acl_mask(r.id))";
-async fn get_one(s:&mut Session<'_>,target:Uuid)->Result<Value> {
+pub(super) async fn get_one(s:&mut Session<'_>,target:Uuid)->Result<Value> {
     crate::authorization::require(&mut s.tx,target,&[crate::authorization::Capability::Read]).await?;
     sqlx::query_scalar(&format!("SELECT {COLLECTION} FROM public.resources r JOIN public.collections c ON c.resource_id=r.id WHERE r.id=$1"))
         .bind(target).fetch_optional(&mut *s.tx).await?.ok_or(MISSING)
