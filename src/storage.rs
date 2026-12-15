@@ -24,6 +24,10 @@ impl LocalStorage {
         let root=root.as_ref(); std::fs::create_dir_all(root)?;
         if !std::fs::symlink_metadata(root)?.file_type().is_dir(){return Err(invalid());}
         let root=root.canonicalize()?;
+        #[cfg(unix)] {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&root,std::fs::Permissions::from_mode(0o700))?;
+        }
         let lock_path=root.join(".storage.lock");
         match regular(&lock_path) {Ok(())=>{},Err(e) if e.kind()==io::ErrorKind::NotFound=>{},Err(e)=>return Err(e)}
         let lock=std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(lock_path)?;
@@ -40,7 +44,9 @@ impl LocalStorage {
     fn final_path(&self,key:Uuid)->PathBuf {self.root.join(format!("{key}.blob"))}
     pub async fn stage(&self)->io::Result<Staged> {
         let key=Uuid::new_v4();let path=self.root.join(format!("{key}.part"));
-        let file=fs::OpenOptions::new().create_new(true).write(true).open(&path).await?;
+        let mut options=std::fs::OpenOptions::new();options.create_new(true).write(true);
+        #[cfg(unix)] {use std::os::unix::fs::OpenOptionsExt;options.mode(0o600);}
+        let file=fs::File::from_std(options.open(&path)?);
         Ok(Staged{key,path,file:Some(file),size:0,hash:Sha256::new()})
     }
     pub async fn publish(&self,stage:&mut Staged)->io::Result<()> {

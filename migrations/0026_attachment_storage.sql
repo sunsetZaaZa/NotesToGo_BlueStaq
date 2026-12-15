@@ -26,7 +26,7 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,public,pg_
 DECLARE actor uuid:=public.collection_write_actor(); r public.resources; result_id uuid;
 BEGIN
  r:=public.note_require(target,3,expected);
- IF key IS NULL OR name_arg IS NULL OR length(name_arg) NOT BETWEEN 1 AND 255 OR name_arg ~ '[[:cntrl:]/\\]' OR name_arg IN ('.','..') OR size_arg IS NULL OR size_arg NOT BETWEEN 0 AND 26214400 OR hash_arg IS NULL OR octet_length(hash_arg)<>32 THEN RAISE SQLSTATE 'P0400'; END IF;
+ IF key IS NULL OR name_arg IS NULL OR length(name_arg) NOT BETWEEN 1 AND 255 OR (name_arg ~ '[[:cntrl:]/]' OR position(chr(92) in name_arg)>0) OR name_arg IN ('.','..') OR size_arg IS NULL OR size_arg NOT BETWEEN 0 AND 26214400 OR hash_arg IS NULL OR octet_length(hash_arg)<>32 THEN RAISE SQLSTATE 'P0400'; END IF;
  IF EXISTS(SELECT 1 FROM public.attachments WHERE object_key=key) OR EXISTS(SELECT 1 FROM public.storage_jobs WHERE object_key=key) THEN RAISE SQLSTATE 'P0409'; END IF;
  PERFORM public.attachment_quota(r.owner_id,size_arg);
  INSERT INTO public.attachments(note_id,object_key,display_name,bytes,sha256,content_type,uploader_id,state)
@@ -85,7 +85,7 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,public,pg_
 DECLARE key uuid;
 BEGIN
  PERFORM pg_advisory_xact_lock(5642821514846749008::bigint);
- FOR key IN DELETE FROM public.attachments a WHERE a.state='staged' AND a.updated_at<now()-interval '15 minutes' RETURNING a.object_key LOOP
+ FOR key IN DELETE FROM public.attachments a WHERE a.id IN (SELECT x.id FROM public.attachments x WHERE x.state='staged' AND x.updated_at<now()-interval '15 minutes' ORDER BY x.updated_at,x.id LIMIT 100) RETURNING a.object_key LOOP
   PERFORM public.attachment_enqueue(key);
  END LOOP;
  RETURN QUERY SELECT j.id,j.object_key FROM public.storage_jobs j WHERE j.operation='delete' AND j.status IN ('pending','running') AND j.next_attempt<=now() AND NOT EXISTS(SELECT 1 FROM public.attachments a WHERE a.object_key=j.object_key) ORDER BY j.next_attempt,j.id LIMIT 100;

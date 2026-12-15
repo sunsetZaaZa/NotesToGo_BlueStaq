@@ -52,7 +52,7 @@ async fn run(config: Config, pool: Option<sqlx::PgPool>, identity: Option<notes_
     tracing::info!(bind = %listener.local_addr()?, "development REST server listening");
     let store=if pool.is_some() {
         let root=std::env::var_os("NOTES_STORAGE_ROOT").unwrap_or_else(|| "data/attachments".into());
-        Some(storage::LocalStorage::open(root)?)
+        Some(storage::LocalStorage::open(std::path::PathBuf::from(root))?)
     } else {None};
     let worker=if let (Some(pool),Some(store))=(pool.clone(),store.clone()) {
         Some(tokio::spawn(async move {
