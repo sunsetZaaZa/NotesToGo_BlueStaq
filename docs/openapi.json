@@ -3,7 +3,7 @@
   "info": {
     "title": "Notes Service foundation",
     "version": "0.1.0",
-    "description": "NOTE-02 candidate. Only public health routes are implemented. Database readiness checks embedded migration checksums; identity remains uninitialized."
+    "description": "NOTE-03 candidate: health and authenticated identity probe. No note or team routes yet."
   },
   "servers": [
     {
@@ -94,7 +94,7 @@
         "security": [],
         "responses": {
           "503": {
-            "description": "Database unavailable or schema mismatch (DATABASE_NOT_READY), or identity uninitialized (NOT_READY).",
+            "description": "Database or schema unavailable (DATABASE_NOT_READY) or OIDC signing keys unavailable (IDENTITY_NOT_READY).",
             "headers": {
               "X-Request-Id": {
                 "description": "Server-generated correlation ID",
@@ -135,7 +135,7 @@
                         "code": {
                           "enum": [
                             "DATABASE_NOT_READY",
-                            "NOT_READY"
+                            "IDENTITY_NOT_READY"
                           ]
                         },
                         "message": {
@@ -146,6 +146,24 @@
                           "format": "uuid"
                         }
                       }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Database and identity signing-key checks passed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "const": "ready"
                     }
                   }
                 }
@@ -181,8 +199,85 @@
                 }
               }
             }
+          },
+          "200": {
+            "description": "Ready (no body)"
           }
         }
+      }
+    },
+    "/api/v1/identity": {
+      "get": {
+        "operationId": "getIdentity",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Validated OIDC actor, not local user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "issuer",
+                    "subject"
+                  ],
+                  "properties": {
+                    "issuer": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_ACCESS_TOKEN"
+          },
+          "403": {
+            "description": "INSUFFICIENT_SCOPE"
+          },
+          "503": {
+            "description": "IDENTITY_NOT_READY"
+          }
+        }
+      },
+      "head": {
+        "operationId": "headIdentity",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Valid access token (no body)"
+          },
+          "401": {
+            "description": "INVALID_ACCESS_TOKEN"
+          },
+          "403": {
+            "description": "INSUFFICIENT_SCOPE"
+          },
+          "503": {
+            "description": "IDENTITY_NOT_READY"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   }

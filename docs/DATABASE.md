@@ -34,7 +34,7 @@ Migration order: 0001 identity/team, 0002 resource catalog, 0003 note/revisions,
 | postgres | Dedicated cluster bootstrap only; no API credential |
 | notes_migrator | Owner of notes_service; schema and migration ledger; no Rauthy DB connect |
 | notes_runtime | CONNECT to notes_service, USAGE public, SELECT migration ledger only; no business data or schema DDL |
-| rauthy_service | Owner of rauthy; no notes_service connect; no Rauthy process yet |
+| rauthy_service | Owner of rauthy; no notes_service connect; Rauthy process isolated in NOTE-03 |
 
 The migration runner checks database and role names; runtime pool checks its role and denies elevated role flags. This is **not** an RLS implementation. Future PRs add narrowly scoped grants and RLS before resource routes. Use a dedicated cluster or have a DBA provision equivalent roles/database privileges; do not execute the development bootstrap on a shared production cluster. The SQLx migration ledger checks exact embedded versions, success and checksums; it is not a full schema drift detector. Bootstrap reasserts configured application role passwords; keep generated files, credential volumes and DB volume private. Do not change bootstrap password file on an existing cluster without explicit password rotation. Secrets in volume snapshots are sensitive. Use LF for generated secrets; prior Windows bootstrap CRLF is preserved for existing NOTE-01 clusters. No Rauthy admin secret is present.
 
@@ -50,7 +50,7 @@ docker compose ps -a
 curl -i http://127.0.0.1:8080/health/ready
 ```
 
-Expected API live 200; ready 503 `NOT_READY` when DB healthy; 503 `DATABASE_NOT_READY` when unavailable. Bootstrap and migrate exit 0; no public PostgreSQL port. Only bootstrap sees original host secrets; runtime and migrator have separate read-only URL volumes, non-root UID 10001. Existing NOTE-01 DB volume is retained; initialization runs even on an existing cluster, unlike entrypoint-only initial scripts. `docker compose down` preserves data. Reapply migrations with `docker compose run --rm --no-deps migrate` after bootstrap and while API traffic is stopped for future upgrades. Rebuild/recreate containers after code change. No production deployment yet.
+Expected API live 200; ready 200 when both database and identity keys are ready, 503 `IDENTITY_NOT_READY` when identity is unavailable; 503 `DATABASE_NOT_READY` when database is unavailable. Bootstrap and migrate exit 0; no public PostgreSQL port. Only bootstrap sees original host secrets; runtime and migrator have separate read-only URL volumes, non-root UID 10001. Existing NOTE-01 DB volume is retained; initialization runs even on an existing cluster, unlike entrypoint-only initial scripts. `docker compose down` preserves data. Reapply migrations with `docker compose run --rm --no-deps migrate` after bootstrap and while API traffic is stopped for future upgrades. Rebuild/recreate containers after code change. No production deployment yet.
 
 ## Native PostgreSQL + API (all operating systems)
 

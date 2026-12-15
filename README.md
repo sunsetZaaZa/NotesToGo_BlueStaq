@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-02 implementation candidate (qualification blocked).** SQLx pool, eight PostgreSQL migrations, database provisioning and checksum-based readiness are present in source. Only health endpoints are exposed. Rauthy, resource authorization and note CRUD remain subsequent PRs. Cargo.lock has not been generated because Cargo and registry access were unavailable. Follow the bootstrap instructions on a connected machine; do not use this candidate for production.
+**NOTE-03 implementation candidate (qualification blocked).** Rauthy/OIDC validation, a development identity deployment and the authenticated identity probe are present alongside the PostgreSQL foundation. User provisioning, resource authorization and note CRUD remain subsequent PRs. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -21,6 +21,8 @@ Add personal project notes here.
 - [Foundation decisions](docs/implementation/ADR-001-foundation.md)
 - [NOTE-01 report](docs/implementation/NOTE-01.md)
 - [NOTE-02 report](docs/implementation/NOTE-02.md)
+- [NOTE-03 report](docs/implementation/NOTE-03.md)
+- [Rauthy setup and identity tests](docs/IDENTITY.md)
 - [Database setup and schema](docs/DATABASE.md)
 
 ## Libraries and tools
@@ -35,18 +37,21 @@ Exact direct dependency pins are in `Cargo.toml`; full transitive versions requi
 | Tracing | 0.1.44 | Structured events |
 | Tracing Subscriber | 0.3.23 | JSON logging |
 | UUID | 1.20.0 | Server-generated request IDs |
-| Serde JSON (test) | 1.0.149 | JSON assertions |
+| Serde JSON | 1.0.149 | JSON payload parsing and assertions |
 | Tower (test) | 0.5.3 | In-process router tests |
 | SQLx | 0.8.6 | Async PostgreSQL pool, typed dynamic queries, embedded migrations and Rustls TLS |
 
-Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engine/Desktop with Compose v2 for containers. PostgreSQL 17.12 is the development container pin. Rauthy itself is not deployed yet.
+| jsonwebtoken | 9.3.1 | Ed25519 JWT signature and claims verification |
+| reqwest | 0.12.28 | OIDC discovery and JWKS requests using Rustls |
+
+Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engine/Desktop with Compose v2 for containers. PostgreSQL 17.12 is the development container pin. Development images: Rauthy 0.38.3 and Mailpit 1.27.0. Image pulls and dependency resolution are not yet qualified.
 
 ## Installation and native execution
 
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-02-database Notes_Service_NOTE-02.bundle notes-service
+git clone -b feature/NOTE-03-rauthy Notes_Service_NOTE-03.bundle notes-service
 cd notes-service
 ```
 
@@ -100,34 +105,40 @@ docker compose ps
 docker compose logs api
 ```
 
-The generator creates four random local secrets without printing or overwriting their contents. `db-bootstrap` provisions isolated databases and role-specific URL volumes; `migrate` applies embedded migrations with the migrator credential and exits; the API starts only after that succeeds. Restrict access to the `secrets` directory with OS permissions (on Windows set appropriate ACLs); do not commit it. Compose exposes the API only on host loopback and does not publish PostgreSQL. The API container healthcheck uses liveness. Overall readiness still returns 503 until Rauthy is available. `NOT_READY` means the database migration ledger matches the embedded migrations; `DATABASE_NOT_READY` indicates missing configuration, database failure or ledger mismatch. The PostgreSQL bootstrap password is only used at initial database initialization; changing the file does not rotate an existing database password.
+The generator creates seven random local secrets without printing or overwriting their contents. `db-bootstrap` provisions isolated databases and role-specific URL volumes; `migrate` applies embedded migrations with the migrator credential and exits; the API starts only after that succeeds. Restrict access to the `secrets` directory with OS permissions (on Windows set appropriate ACLs); do not commit it. Compose exposes the API only on host loopback and does not publish PostgreSQL. The API container healthcheck uses liveness. Readiness returns 200 when the database migration ledger and OIDC signing keys are available; `IDENTITY_NOT_READY` indicates missing identity configuration or unavailable keys; `DATABASE_NOT_READY` indicates missing database configuration, failure or ledger mismatch. Rauthy and Mailpit are exposed only on host loopback ports 8081 and 8025. See the identity setup below. The PostgreSQL bootstrap password is only used at initial database initialization; changing the file does not rotate an existing database password.
 
-Stop with `docker compose down` (named DB volume retained). **Do not run `docker compose down -v` unless intentionally destroying development data.** Production TLS, Rauthy, application authorization and persistent attachment handling are subsequent PRs. Cloud VM installation uses the same Compose skeleton, but it is not yet a production deployment or Internet-facing service.
+Stop with `docker compose down` (named DB volume retained). **Do not run `docker compose down -v` unless intentionally destroying development data.** Production TLS, application authorization and persistent attachment handling are subsequent PRs. Cloud VM installation uses the same Compose skeleton, but it is not yet a production deployment or Internet-facing service.
 
 ## Configuration
 
 | Name | Default | Meaning |
 |---|---|---|
-| `NOTES_ENV` | none | Must be `development` at NOTE-02; otherwise startup fails |
+| `NOTES_ENV` | none | Must be `development` at NOTE-03; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
 | `NOTES_DATABASE_URL` or `NOTES_DATABASE_URL_FILE` | unset | Runtime PostgreSQL URL or file; exactly one, role `notes_runtime` |
 | `NOTES_MIGRATION_DATABASE_URL` or `NOTES_MIGRATION_DATABASE_URL_FILE` | unset | Migration-only URL or file, role `notes_migrator`; do not pass to API |
 | `NOTES_DB_MAX_CONNECTIONS` | `10` | Runtime pool limit 1–50 |
+| `NOTES_OIDC_ISSUER` | unset | Canonical issuer including `/auth/v1/`; HTTPS or loopback development HTTP |
+| `NOTES_OIDC_DEV_TRANSPORT` | unset | Only the bundled private Compose transport is permitted |
+| `NOTES_OIDC_AUDIENCE` | `notes-cli` | Expected access-token audience |
+| `NOTES_OIDC_CLIENT` | `notes-cli` | Expected authorized party (`azp`) |
+| `NOTES_OIDC_SCOPE` | `openid` | Required scope |
 
 For external PostgreSQL, use TLS with `sslmode=verify-full` and a trusted CA. The Compose URL uses `sslmode=disable` on its isolated development network only. Native setup, secret files and `--migrate` instructions are in [DATABASE.md](docs/DATABASE.md).
 
 ## REST API reference (implemented candidate)
 
-Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. No business endpoints are implemented. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
+Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe is implemented; no note or team endpoints are implemented yet. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
 
 | Method | Route | Inputs | Success / error |
 |---|---|---|---|
 | GET / HEAD | `/health/live` | none | 200; GET body `{"status":"live"}` |
-| GET / HEAD | `/health/ready` | none | 503; `DATABASE_NOT_READY` for failed DB/schema check, `NOT_READY` for healthy database but missing Rauthy |
+| GET / HEAD | `/health/ready` | none | 200 `{"status":"ready"}`; 503 `DATABASE_NOT_READY` or `IDENTITY_NOT_READY` |
+| GET / HEAD | `/api/v1/identity` | `Authorization: Bearer <access-token>`; no path/query/body parameters | 200 `{"issuer":"...","subject":"..."}`; 401 invalid/missing token; 403 missing scope; 503 identity unavailable |
 
-Unknown routes return 404 (`NOT_FOUND`); unsupported methods on known routes return 405 (`METHOD_NOT_ALLOWED`). JSON errors use `{"error":{"code":"NOT_READY","message":"Identity provider is not initialized.","requestId":"<server-generated UUID>"}}`. Each routed response has `X-Request-Id`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Do not log bearer tokens or note contents.
+Unknown routes return 404 (`NOT_FOUND`); unsupported methods on known routes return 405 (`METHOD_NOT_ALLOWED`). JSON errors use `{"error":{"code":"IDENTITY_NOT_READY","message":"Identity provider is unavailable.","requestId":"<server-generated UUID>"}}`. Each routed response has `X-Request-Id`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Do not log bearer tokens or note contents.
 
 Bash:
 
@@ -146,7 +157,29 @@ curl.exe -i http://127.0.0.1:8080/health/ready
 .\api-clients\curl\health.ps1
 ```
 
-For Postman or Bruno, create a GET request to either health URL, choose No Auth, no body, and send. Expected statuses: 200 and 503 respectively. Importable full collections will be maintained as application endpoints are implemented. They are not included at NOTE-02.
+For Postman or Bruno, create a GET request to either health URL, choose No Auth, no body, and send. Expected statuses: live 200 and ready 200 when both dependencies are ready (503 otherwise). Importable full collections will be maintained as application endpoints are implemented. Full collections are not yet included.
+
+## Rauthy account setup and API authentication
+
+On a disposable local development deployment, visit `http://localhost:8081/auth/v1/admin` and obtain the initial generated admin password privately using `docker compose logs rauthy`. Change the password and create a non-admin test user. Use `http://localhost:8025` to receive verification and password-reset messages. The bundled public client `notes-cli` uses S256 PKCE with no client secret; self-registration is disabled. For full setup, client configuration, recovery, logout, external issuer settings and qualification steps see [IDENTITY.md](docs/IDENTITY.md).
+
+Bash:
+
+```sh
+ACCESS_TOKEN=$(python3 scripts/oidc-login.py)
+curl -i -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:8080/api/v1/identity
+unset ACCESS_TOKEN
+```
+
+PowerShell:
+
+```powershell
+$ACCESS_TOKEN = python scripts/oidc-login.py
+curl.exe -i -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:8080/api/v1/identity
+Remove-Variable ACCESS_TOKEN
+```
+
+Postman/Bruno: configure `GET http://127.0.0.1:8080/api/v1/identity`, choose Bearer Token and paste the short-lived token into a local secret variable. No body, path or query parameters. Do not sync or commit tokens. Missing credentials return 401. Tokens are accepted only for the configured audience/client, algorithm, type, scope and valid time interval. Local JWT validation does not instantly observe provider logout or suspension; the token's maximum lifetime is 300 seconds. Use disposable identities in this HTTP-only development setup; production HTTPS is not yet configured.
 
 ## Testing and qualification
 
@@ -156,7 +189,7 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-02 extends the NOTE-01 candidate branch. Neither `note-01` nor `note-02` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-03 extends the NOTE-02 candidate branch. None of `note-01` through `note-03` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 

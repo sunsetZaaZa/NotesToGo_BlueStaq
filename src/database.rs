@@ -70,7 +70,7 @@ pub fn runtime_pool() -> Result<Option<PgPool>, DatabaseError> {
 }
 
 /// Match every applied migration checksum to the embedded immutable migration set.
-/// A healthy database alone does not imply application readiness until NOTE-03.
+/// A healthy database alone does not imply application readiness without identity-provider readiness.
 pub async fn schema_ready(pool: &PgPool) -> bool {
     let check = async {
         let rows: Vec<(i64, Vec<u8>, bool)> = sqlx::query_as(
