@@ -53,17 +53,15 @@ rp_name = 'Notes Service (development)'
 bootstrap_dir = '/app/bootstrap'
 admin_email = 'admin@localhost'
 [user_registration]
-enable = false
+enable = true
+domain_restriction = ['notes.invalid']
+danger_reg_acc_init_immediate = true
 [dynamic_clients]
 enable = false
 [ephemeral_clients]
 enable = false
 [email]
-rauthy_admin_email = 'admin@localhost'
-smtp_url = 'mailpit'
-smtp_port = 1025
-smtp_tls_mode = 'danger-insecure'
-smtp_from = 'Notes Identity <rauthy@localhost>'
+smtp_conn_mode = 'test'
 TOML
 chown 10001:10001 "$file" /data
 chmod 0700 /data

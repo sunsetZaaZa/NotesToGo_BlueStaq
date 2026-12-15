@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """Create dedicated deployment secrets once, without printing or overwriting them."""
 import argparse
-import getpass
-import re
-import sys
 import os
 import base64
 from pathlib import Path
@@ -39,19 +36,4 @@ for name in ("postgres_bootstrap_password", "notes_runtime_password", "notes_mig
         print(f"Created {name}; keep it private.")
 
 if args.production:
-    path = directory/'rauthy_smtp_password'
-    if path.exists() or path.is_symlink():
-        if not path.is_file() or path.is_symlink():
-            raise SystemExit('Unsafe SMTP secret path.')
-        print('Existing SMTP secret preserved.')
-    else:
-        if not sys.stdin.isatty():
-            raise SystemExit('Enter SMTP secret using an interactive trusted terminal.')
-        value = getpass.getpass('SMTP password (not echoed): ')
-        if not re.fullmatch(r'[ -~]{1,1024}', value) or "'" in value or '$SECRETS' in value or not value.strip():
-            raise SystemExit('Unsupported SMTP password format; configure a compatible SMTP credential.')
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        with os.fdopen(fd, 'w', encoding='ascii', newline='\n') as handle:
-            handle.write(value+'\n')
-        print('SMTP secret created; keep it private.')
     module.check_secrets(directory)

@@ -54,7 +54,6 @@ services:
     - rauthy_raft_secret
     - rauthy_api_secret
     - rauthy_encryption_key
-    - rauthy_smtp_password
     volumes:
     - ./infrastructure/rauthy:/bootstrap:ro
     - rauthy_config:/config
@@ -63,11 +62,6 @@ services:
     environment:
       NOTES_IDENTITY_HOST: ${NOTES_IDENTITY_HOST:?required}
       NOTES_ADMIN_EMAIL: ${NOTES_ADMIN_EMAIL:?required}
-      NOTES_SMTP_HOST: ${NOTES_SMTP_HOST:?required}
-      NOTES_SMTP_PORT: ${NOTES_SMTP_PORT:?required}
-      NOTES_SMTP_USER: ${NOTES_SMTP_USER:?required}
-      NOTES_SMTP_FROM: ${NOTES_SMTP_FROM:?required}
-      NOTES_SMTP_TLS_MODE: ${NOTES_SMTP_TLS_MODE:?required}
   rauthy:
     image: ghcr.io/sebadob/rauthy:0.38.3
     command:
@@ -87,7 +81,6 @@ services:
     networks:
     - identity_edge
     - private
-    - smtp_egress
     cap_drop:
     - ALL
     security_opt:
@@ -213,7 +206,6 @@ networks:
     ipam:
       config:
       - subnet: 172.30.219.0/28
-  smtp_egress: {}
 volumes:
   attachment_data: null
   postgres_data: null
@@ -238,5 +230,3 @@ secrets:
     file: ./secrets/rauthy_api_secret
   rauthy_encryption_key:
     file: ./secrets/rauthy_encryption_key
-  rauthy_smtp_password:
-    file: ./secrets/rauthy_smtp_password

@@ -17,13 +17,8 @@ enc=$(cat /run/secrets/rauthy_encryption_key)
 export LC_ALL=C
 host_re='^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}$'
 email_re='^[A-Za-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,63}$'
-[[ ${NOTES_IDENTITY_HOST:-} =~ $host_re && ${NOTES_SMTP_HOST:-} =~ $host_re ]] || { echo 'Invalid production hostname' >&2; exit 1; }
-[[ ${NOTES_ADMIN_EMAIL:-} =~ $email_re && ${NOTES_SMTP_FROM:-} =~ $email_re ]] || { echo 'Invalid production email address' >&2; exit 1; }
-[[ ${NOTES_SMTP_TLS_MODE:-} == tls && ${NOTES_SMTP_PORT:-} == 465 || ${NOTES_SMTP_TLS_MODE:-} == starttls && ${NOTES_SMTP_PORT:-} == 587 ]] || { echo 'Require SMTP TLS/465 or STARTTLS/587' >&2; exit 1; }
-smtp=$(cat /run/secrets/rauthy_smtp_password)
-for v in "$smtp" "${NOTES_SMTP_USER:-}"; do
-  [[ ${#v} -ge 1 && ${#v} -le 1024 && "$v" =~ ^[[:print:]]+$ && "$v" != *"'"* && "$v" != *'$SECRETS'* ]] || { echo 'Invalid SMTP credential format' >&2; exit 1; }
-done
+[[ ${NOTES_IDENTITY_HOST:-} =~ $host_re ]] || { echo 'Invalid production hostname' >&2; exit 1; }
+[[ ${NOTES_ADMIN_EMAIL:-} =~ $email_re ]] || { echo 'Invalid admin login identifier' >&2; exit 1; }
 if [[ -f /config/config.toml ]] && ! grep -Fxq "pub_url = '$NOTES_IDENTITY_HOST'" /config/config.toml; then
   echo 'Identity hostname changed; existing issuer must not be changed in place.' >&2; exit 1
 fi
@@ -69,19 +64,15 @@ rp_name = 'Notes Service'
 bootstrap_dir = '/app/bootstrap'
 admin_email = '$NOTES_ADMIN_EMAIL'
 [user_registration]
-enable = false
+enable = true
+domain_restriction = ['notes.invalid']
+danger_reg_acc_init_immediate = true
 [dynamic_clients]
 enable = false
 [ephemeral_clients]
 enable = false
 [email]
-rauthy_admin_email = '$NOTES_ADMIN_EMAIL'
-smtp_url = '$NOTES_SMTP_HOST'
-smtp_port = $NOTES_SMTP_PORT
-smtp_tls_mode = '$NOTES_SMTP_TLS_MODE'
-smtp_username = '$NOTES_SMTP_USER'
-smtp_password = '$smtp'
-smtp_from = 'Notes Identity <$NOTES_SMTP_FROM>'
+smtp_conn_mode = 'test'
 TOML
 chown 10001:10001 "$file" /data
 chmod 0700 /data

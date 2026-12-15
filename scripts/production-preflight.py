@@ -9,10 +9,9 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-KEYS = {'NOTES_API_HOST','NOTES_IDENTITY_HOST','NOTES_ACME_EMAIL','NOTES_ADMIN_EMAIL',
-        'NOTES_SMTP_HOST','NOTES_SMTP_PORT','NOTES_SMTP_TLS_MODE','NOTES_SMTP_USER','NOTES_SMTP_FROM'}
+KEYS = {'NOTES_API_HOST','NOTES_IDENTITY_HOST','NOTES_ACME_EMAIL','NOTES_ADMIN_EMAIL'}
 SECRETS = ('postgres_bootstrap_password','notes_runtime_password','notes_migrator_password',
-           'rauthy_db_password','rauthy_raft_secret','rauthy_api_secret','rauthy_encryption_key','rauthy_smtp_password')
+           'rauthy_db_password','rauthy_raft_secret','rauthy_api_secret','rauthy_encryption_key')
 
 
 def require(ok, msg):
@@ -44,12 +43,11 @@ def parse_env(path):
         require(sep and key in KEYS and key not in values and bool(re.fullmatch(r'[A-Za-z0-9._@%+/-]+', value)), 'Invalid production environment line')
         values[key] = value
     require(set(values) == KEYS, 'Missing production settings')
-    for key in ('NOTES_API_HOST','NOTES_IDENTITY_HOST','NOTES_SMTP_HOST'):
+    for key in ('NOTES_API_HOST','NOTES_IDENTITY_HOST'):
         require(hostname(values[key]), 'Invalid or placeholder hostname: '+key)
     require(values['NOTES_API_HOST'] != values['NOTES_IDENTITY_HOST'], 'API and identity require distinct hostnames')
-    for key in ('NOTES_ACME_EMAIL','NOTES_ADMIN_EMAIL','NOTES_SMTP_FROM'):
-        require(email(values[key]), 'Invalid or placeholder email: '+key)
-    require((values['NOTES_SMTP_TLS_MODE'],values['NOTES_SMTP_PORT']) in {('tls','465'),('starttls','587')}, 'Authenticated SMTP TLS required')
+    require(email(values['NOTES_ACME_EMAIL']), 'Invalid or placeholder ACME contact')
+    require(bool(re.fullmatch(r'[A-Za-z0-9._%+-]+@notes\.invalid', values['NOTES_ADMIN_EMAIL'])), 'Use a reserved @notes.invalid admin login identifier')
     return values
 
 
@@ -69,8 +67,6 @@ def check_secrets(directory):
         raw = private_file(directory/name)
         if name == 'rauthy_encryption_key':
             require(bool(re.fullmatch(rb'[A-Za-z0-9+/]{43}=\n', raw)) and len(base64.b64decode(raw.strip(), validate=True)) == 32, 'Invalid encryption key format')
-        elif name == 'rauthy_smtp_password':
-            require(bool(re.fullmatch(rb'[\x20-\x7e]{1,1024}\n?', raw)) and b"'" not in raw and b'$SECRETS' not in raw and bool(raw.strip()), 'Invalid SMTP secret format')
         else:
             require(bool(re.fullmatch(rb'[0-9a-f]{64}\n', raw)), 'Invalid secret format: '+name)
 

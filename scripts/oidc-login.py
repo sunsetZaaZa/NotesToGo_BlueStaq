@@ -80,7 +80,7 @@ def main():
         with http.server.HTTPServer(("127.0.0.1", 8765), Callback) as server:
             server.timeout = 1
             url = doc["authorization_endpoint"] + "?" + urllib.parse.urlencode({
-                "client_id": CLIENT, "redirect_uri": REDIRECT, "response_type": "code", "scope": "openid email",
+                "client_id": CLIENT, "redirect_uri": REDIRECT, "response_type": "code", "scope": "openid",
                 "state": state, "code_challenge": b64(hashlib.sha256(verifier.encode()).digest()), "code_challenge_method": "S256"})
             print("Open the following local login URL in your browser:", url, file=sys.stderr)
             if not args.no_browser:

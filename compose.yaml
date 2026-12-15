@@ -58,19 +58,11 @@ services:
         condition: service_completed_successfully
       rauthy-config:
         condition: service_completed_successfully
-      mailpit:
-        condition: service_started
-    networks: [identity, private, mail, identity_edge]
+    networks: [identity, private, identity_edge]
     ports:
       - "127.0.0.1:8081:8080"
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    restart: "no"
-  mailpit:
-    image: axllent/mailpit:v1.27.0
-    networks: [mail, mail_edge]
-    ports:
-      - "127.0.0.1:8025:8025"
     restart: "no"
   postgres:
     image: postgres:17.12-bookworm
@@ -126,10 +118,7 @@ networks:
     internal: true
   identity:
     internal: true
-  mail:
-    internal: true
   identity_edge:
-  mail_edge:
 volumes:
   attachment_data:
   postgres_data:

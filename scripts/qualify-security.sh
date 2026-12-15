@@ -9,7 +9,7 @@ fi
 project=$1
 out=$2
 compose=(docker compose -p "$project")
-services=(api postgres rauthy mailpit)
+services=(api postgres rauthy)
 if [[ $project == notes-prod-* ]]; then
   python3 scripts/production-preflight.py --project "$project"
   compose=(docker compose --env-file .env.production -f compose.production.yaml -p "$project")

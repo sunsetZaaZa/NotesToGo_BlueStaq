@@ -9,7 +9,7 @@ import unittest
 
 spec=importlib.util.spec_from_file_location('preflight',Path(__file__).with_name('production-preflight.py'))
 p=importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
-VALUES=dict(NOTES_API_HOST='notes.test-ops.net',NOTES_IDENTITY_HOST='id.test-ops.net',NOTES_ACME_EMAIL='ops@test-ops.net',NOTES_ADMIN_EMAIL='ops@test-ops.net',NOTES_SMTP_HOST='smtp.test-ops.net',NOTES_SMTP_PORT='587',NOTES_SMTP_TLS_MODE='starttls',NOTES_SMTP_USER='ops@test-ops.net',NOTES_SMTP_FROM='ops@test-ops.net')
+VALUES=dict(NOTES_API_HOST='notes.test-ops.net',NOTES_IDENTITY_HOST='id.test-ops.net',NOTES_ACME_EMAIL='ops@test-ops.net',NOTES_ADMIN_EMAIL='operator@notes.invalid')
 
 class ProductionTests(unittest.TestCase):
     def setUp(self):
@@ -17,7 +17,7 @@ class ProductionTests(unittest.TestCase):
         self.env=self.root/'.env.production'; self.secrets=self.root/'secrets'; self.secrets.mkdir(mode=0o700)
         self.write_env()
         for name in p.SECRETS:
-            f=self.secrets/name; f.write_bytes(b'A'*43+b'=\n' if name=='rauthy_encryption_key' else b'valid SMTP password\n' if name=='rauthy_smtp_password' else b'a'*64+b'\n'); f.chmod(0o600)
+            f=self.secrets/name; f.write_bytes(b'A'*43+b'=\n' if name=='rauthy_encryption_key' else b'a'*64+b'\n'); f.chmod(0o600)
     def write_env(self, **overrides):
         self.env.write_text('\n'.join(k+'='+v for k,v in (VALUES|overrides).items())+'\n',encoding='ascii')
     def test_valid(self):
@@ -26,8 +26,8 @@ class ProductionTests(unittest.TestCase):
         for host in ('notes.example.com','localhost','bad..net','-bad.net','id.test-ops.net','http://bad.net','bad.net:443'):
             self.write_env(NOTES_API_HOST=host)
             with self.subTest(host=host), self.assertRaises(ValueError): p.parse_env(self.env)
-    def test_insecure_smtp(self):
-        self.write_env(NOTES_SMTP_TLS_MODE='danger-insecure',NOTES_SMTP_PORT='1025')
+    def test_reject_obsolete_smtp_config(self):
+        self.write_env(NOTES_SMTP_HOST='smtp.test-ops.net')
         with self.assertRaises(ValueError): p.parse_env(self.env)
     def test_duplicate_or_expansion(self):
         for extra in ('NOTES_API_HOST=other.net','UNEXPECTED=abc','NOTES_API_HOST=${HOME}'):
@@ -35,7 +35,7 @@ class ProductionTests(unittest.TestCase):
             with self.assertRaises(ValueError): p.parse_env(self.env)
     def test_secret_format(self):
         for bad in (b"a'b",b'bad\nnew',b'$SECRETS',b''):
-            (self.secrets/'rauthy_smtp_password').write_bytes(bad)
+            (self.secrets/'rauthy_db_password').write_bytes(bad)
             with self.assertRaises(ValueError): p.check_secrets(self.secrets)
     @unittest.skipUnless(os.name=='posix','POSIX mode check')
     def test_permissions(self):
@@ -56,7 +56,7 @@ class ProductionTests(unittest.TestCase):
         env=os.environ|VALUES
         def render(**kwargs): return subprocess.run(['bash',str(script)],env=env|kwargs,capture_output=True)
         r=render(); self.assertEqual(r.returncode,0,r.stderr.decode()); target=config/'config.toml'; before=target.read_bytes()
-        parsed=tomllib.loads(before.decode()); self.assertEqual(parsed['server']['trusted_proxies'],['172.30.219.2/32']); self.assertTrue(parsed['server']['proxy_mode']); self.assertEqual(parsed['webauthn']['rp_origin'],'https://id.test-ops.net'); self.assertEqual(parsed['email']['smtp_tls_mode'],'starttls')
+        parsed=tomllib.loads(before.decode()); self.assertEqual(parsed['server']['trusted_proxies'],['172.30.219.2/32']); self.assertTrue(parsed['server']['proxy_mode']); self.assertEqual(parsed['webauthn']['rp_origin'],'https://id.test-ops.net'); self.assertEqual(parsed['email'],{'smtp_conn_mode':'test'}); self.assertEqual(parsed['user_registration'],{'enable':True,'domain_restriction':['notes.invalid'],'danger_reg_acc_init_immediate':True})
         self.assertEqual(render().returncode,0); self.assertEqual(before,target.read_bytes()); self.assertNotEqual(render(NOTES_IDENTITY_HOST='other.test-ops.net').returncode,0); self.assertEqual(before,target.read_bytes())
 
 if __name__=='__main__': unittest.main()
