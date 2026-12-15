@@ -4,6 +4,7 @@ use std::{env, fmt, net::SocketAddr};
 pub struct Config {
     pub bind: SocketAddr,
     pub docs_enabled: bool,
+    pub production: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -29,11 +30,11 @@ impl Config {
     fn from_lookup(
         get: impl Fn(&str) -> Result<Option<String>, ConfigError>,
     ) -> Result<Self, ConfigError> {
-        if get("NOTES_ENV")?.as_deref() != Some("development") {
-            return Err(ConfigError(
-                "NOTES_ENV must be development; production is not supported yet",
-            ));
-        }
+        let production = match get("NOTES_ENV")?.as_deref() {
+            Some("development") => false,
+            Some("production") => true,
+            _ => return Err(ConfigError("NOTES_ENV must be development or production")),
+        };
         let bind: SocketAddr = get("NOTES_BIND")?
             .unwrap_or_else(|| "127.0.0.1:8080".to_owned())
             .parse()
@@ -47,14 +48,22 @@ impl Config {
             _ => return Err(ConfigError("NOTES_ALLOW_NON_LOOPBACK must be true or false")),
         };
         if !bind.ip().is_loopback() && !allow_non_loopback {
-            return Err(ConfigError("non-loopback bind requires explicit development opt-in"));
+            return Err(ConfigError("non-loopback bind requires explicit private-network opt-in"));
         }
         let docs_enabled = match get("NOTES_DOCS_ENABLED")?.as_deref() {
             None | Some("false") => false,
             Some("true") => true,
             _ => return Err(ConfigError("NOTES_DOCS_ENABLED must be true or false")),
         };
-        Ok(Self { bind, docs_enabled })
+        if production {
+            if docs_enabled {
+                return Err(ConfigError("production API documentation must be disabled"));
+            }
+            if get("NOTES_OIDC_DEV_TRANSPORT")?.is_some() {
+                return Err(ConfigError("development OIDC transport forbidden in production"));
+            }
+        }
+        Ok(Self { bind, docs_enabled, production })
     }
 }
 
@@ -74,11 +83,18 @@ mod tests {
     #[test]
     fn explicit_development_and_loopback_default() {
         assert!(config(&[]).is_err());
-        assert!(config(&[("NOTES_ENV", "production")]).is_err());
+        assert!(config(&[("NOTES_ENV", "production")]).unwrap().production);
         assert_eq!(
             config(&[("NOTES_ENV", "development")]).unwrap().bind,
             "127.0.0.1:8080".parse().unwrap()
         );
+    }
+
+    #[test]
+    fn production_rejects_development_switches() {
+        assert!(config(&[("NOTES_ENV", "production"), ("NOTES_DOCS_ENABLED", "true")]).is_err());
+        assert!(config(&[("NOTES_ENV", "production"), ("NOTES_OIDC_DEV_TRANSPORT", "http://rauthy:8080/auth/v1/")]).is_err());
+        assert!(config(&[("NOTES_ENV", "production"), ("NOTES_BIND", "0.0.0.0:8080")]).is_err());
     }
 
     #[test]

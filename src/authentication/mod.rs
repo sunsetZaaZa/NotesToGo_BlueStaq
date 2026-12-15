@@ -25,6 +25,10 @@ impl Settings {
         };
         let issuer = get("NOTES_OIDC_ISSUER")?;
         let transport = get("NOTES_OIDC_DEV_TRANSPORT")?;
+        let production = get("NOTES_ENV")?.as_deref() == Some("production");
+        if production && (transport.is_some() || !issuer.as_deref().is_some_and(|v| v.starts_with("https://"))) {
+            return Err("production requires canonical HTTPS OIDC issuer without development transport");
+        }
         let audience = get("NOTES_OIDC_AUDIENCE")?;
         let client = get("NOTES_OIDC_CLIENT")?;
         let scope = get("NOTES_OIDC_SCOPE")?;

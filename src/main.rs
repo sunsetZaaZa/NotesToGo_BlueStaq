@@ -30,6 +30,11 @@ async fn main() -> ExitCode {
         Ok(provider) => provider.map(std::sync::Arc::new),
         Err(error) => { tracing::error!(%error, "invalid identity configuration"); return ExitCode::FAILURE; }
     };
+    if config.production && (pool.is_none() || identity.is_none() ||
+        !std::env::var_os("NOTES_STORAGE_ROOT").is_some_and(|p| std::path::Path::new(&p).is_absolute())) {
+        tracing::error!("production requires database, identity and explicit absolute storage root");
+        return ExitCode::FAILURE;
+    }
     if run(config, pool, identity).await.is_err() {
         // Avoid including configuration values or arbitrary OS error strings in logs.
         tracing::error!("server startup or execution failed");
@@ -49,7 +54,7 @@ async fn run(config: Config, pool: Option<sqlx::PgPool>, identity: Option<notes_
     let mut interrupt = tokio::signal::windows::ctrl_c()?;
     #[cfg(windows)]
     let mut terminate = tokio::signal::windows::ctrl_break()?;
-    tracing::info!(bind = %listener.local_addr()?, "development REST server listening");
+    tracing::info!(bind = %listener.local_addr()?, "REST server starting");
     let store=if pool.is_some() {
         let root=std::env::var_os("NOTES_STORAGE_ROOT").unwrap_or_else(|| "data/attachments".into());
         Some(storage::LocalStorage::open(std::path::PathBuf::from(root))?)
