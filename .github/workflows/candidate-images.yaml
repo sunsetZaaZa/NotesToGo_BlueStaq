@@ -1,0 +1,28 @@
+name: Candidate image build (not release)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require committed lockfile
+        run: git ls-files --error-unmatch Cargo.lock && test -s Cargo.lock
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and export candidate OCI image
+        run: |
+          docker buildx build --platform linux/${{ matrix.arch }} --output type=oci,dest=notes-${{ matrix.arch }}.tar .
+          sha256sum notes-${{ matrix.arch }}.tar > notes-${{ matrix.arch }}.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes-candidate-${{ matrix.arch }}
+          path: |
+            notes-${{ matrix.arch }}.tar
+            notes-${{ matrix.arch }}.sha256

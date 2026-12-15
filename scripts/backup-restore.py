@@ -127,6 +127,12 @@ class Compose:
         self.prefix += ['-f', str(self.compose_file), '-p', name]
 
     def command(self, *args, **kwargs):
+        if self.production:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location('production_preflight', ROOT/'scripts/production-preflight.py')
+            module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+            values = module.parse_env(ROOT/'.env.production')
+            require(not any(k in os.environ and os.environ[k] != v for k,v in values.items()), 'Conflicting production environment overrides')
         return run(self.prefix + list(args), **kwargs)
 
     def docker(self, *args, **kwargs):

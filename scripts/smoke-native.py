@@ -32,12 +32,14 @@ def main():
     if not __debug__:
         raise SystemExit("Qualification must not run with Python assertions disabled")
     env = dict(os.environ, NOTES_ENV="production", NOTES_BIND="127.0.0.1:8080", NOTES_ALLOW_NON_LOOPBACK="false")
-    rejected = subprocess.run([str(BINARY)], env=env, capture_output=True, timeout=5)
-    assert rejected.returncode != 0, "production mode should fail at NOTE-01"
     for key in ("NOTES_DATABASE_URL", "NOTES_DATABASE_URL_FILE", "NOTES_DB_MAX_CONNECTIONS"):
         env.pop(key, None)
     for key in ("NOTES_OIDC_ISSUER", "NOTES_OIDC_DEV_TRANSPORT", "NOTES_OIDC_AUDIENCE", "NOTES_OIDC_CLIENT", "NOTES_OIDC_SCOPE"):
         env.pop(key, None)
+    env.pop("NOTES_STORAGE_ROOT", None)
+    env["NOTES_DOCS_ENABLED"] = "false"
+    rejected = subprocess.run([str(BINARY)], env=env, capture_output=True, timeout=5)
+    assert rejected.returncode != 0, "production without database/identity/storage must fail"
     env["NOTES_ENV"] = "development"
     env["NOTES_BIND"] = "0.0.0.0:8080"
     rejected = subprocess.run([str(BINARY)], env=env, capture_output=True, timeout=5)

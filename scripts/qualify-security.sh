@@ -8,6 +8,13 @@ if [[ $# != 2 || ! $1 =~ ^[a-z0-9][a-z0-9_-]{0,62}$ ]]; then
 fi
 project=$1
 out=$2
+compose=(docker compose -p "$project")
+services=(api postgres rauthy mailpit)
+if [[ $project == notes-prod-* ]]; then
+  python3 scripts/production-preflight.py --project "$project"
+  compose=(docker compose --env-file .env.production -f compose.production.yaml -p "$project")
+  services=(api postgres rauthy caddy)
+fi
 [[ ! -e "$out" && ! -L "$out" ]] || { echo 'Evidence directory must be new' >&2; exit 1; }
 mkdir -m 700 -- "$out"
 # No scans with incomplete dependency resolution; no release gate bypass.
@@ -33,8 +40,8 @@ PY
 # Run all scans, retaining failures. A scan error also fails the gate.
 failed=0
 if ! cargo audit --json >"$out/cargo-audit.json" 2>"$out/cargo-audit.stderr"; then failed=1; fi
-for service in api postgres rauthy mailpit; do
-  container=$(docker compose -p "$project" ps -a -q "$service")
+for service in "${services[@]}"; do
+  container=$("${compose[@]}" ps -a -q "$service")
   [[ -n "$container" && "$container" != *$'\n'* ]] || { echo "Missing unique $service container" >&2; exit 1; }
   image=$(docker inspect --format '{{.Image}}' "$container")
   printf '%s\n' "$image" >"$out/$service-image.txt"

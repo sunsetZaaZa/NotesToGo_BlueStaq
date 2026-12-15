@@ -21,6 +21,7 @@ jobs:
       - run: python scripts/generate-api-clients.py --check
       - run: python scripts/test-api-clients.py
       - run: python scripts/test-backup-restore.py
+      - run: python scripts/test-production-preflight.py
       - run: python scripts/test-readme-guard.py
   native:
     strategy:
