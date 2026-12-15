@@ -136,13 +136,13 @@ def outputs():
         reference+=['','Executable cURL wrapper (Bash: `python3`; PowerShell: `python`):','','```sh',f'python3 scripts/api-example.py {ident}'+(' '+examples if examples else '')+(' --allow-write' if method not in ('GET','HEAD') else ''),'```','']
     reference+=['## Schema catalog','', 'The full JSON Schemas below use local `#/components/schemas/...` references in the OpenAPI file. Rich-text semantic limits are additionally documented in NOTES.md.','']
     for name,schema in sorted(SCHEMAS.items()): reference += ['<a id="schema-'+name.lower()+'"></a>',f'### {name}','','```json',json.dumps(schema,indent=2,ensure_ascii=False),'```','']
-    result['docs/API_REFERENCE.md']='\n'.join(reference)+'\n'
+    result['docs/API_REFERENCE.md']='\n'.join(reference).rstrip()+'\n'
     save('api-clients/curl/operations.json',manifest)
     save('api-clients/postman/Notes-Service.postman_collection.json',{'info':{'name':'Notes Service - manual operation examples','description':'Use a disposable deployment. Fill local variables and run one request at a time; never bulk-run mutation examples.','schema':'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'},'item':[{'name':g,'item':items} for g,items in postman.items()]})
     env={**DEFAULTS,'allowWrites':'false'}
     save('api-clients/postman/Local.postman_environment.json',{'name':'Notes Service local (empty secrets)','values':[{'key':k,'value':v,'type':'secret' if k in ('accessToken','invitationToken') else 'default','enabled':True} for k,v in env.items()], '_postman_variable_scope':'environment'})
     save('api-clients/bruno/bruno.json',{'version':'1','name':'Notes Service manual examples','type':'collection','ignore':['node_modules','.git']})
-    result['api-clients/bruno/environments/Local.bru']='vars {\n'+''.join(f'  {k}: {v}\n' for k,v in env.items() if k not in ('accessToken','invitationToken'))+'}\nvars:secret [\n  accessToken,\n  invitationToken\n]\n'
+    result['api-clients/bruno/environments/Local.bru']='vars {\n'+''.join(f'  {k}: {v}\n' if v else f'  {k}:\n' for k,v in env.items() if k not in ('accessToken','invitationToken'))+'}\nvars:secret [\n  accessToken,\n  invitationToken\n]\n'
     return result
 
 def main():
