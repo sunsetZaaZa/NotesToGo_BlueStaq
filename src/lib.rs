@@ -4,6 +4,7 @@ pub mod config;
 pub mod database;
 pub mod storage;
 mod accounts;
+mod api_docs;
 
 use axum::{
     Extension, Json, Router,
@@ -166,8 +167,13 @@ pub fn router_with_services(pool: Option<sqlx::PgPool>, identity: Option<authent
     router_with_storage(pool,identity,None)
 }
 pub fn router_with_storage(pool: Option<sqlx::PgPool>, identity: Option<authentication::SharedProvider>, storage: Option<storage::SharedStorage>) -> Router {
+    router_with_options(pool, identity, storage, false)
+}
+
+pub fn router_with_options(pool: Option<sqlx::PgPool>, identity: Option<authentication::SharedProvider>, storage: Option<storage::SharedStorage>, docs_enabled: bool) -> Router {
     let state = AppState { pool, identity, storage };
-    Router::new()
+    let public = if docs_enabled { api_docs::routes() } else { Router::new() };
+    Router::new().merge(public)
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
         .merge(Router::new().route("/api/v1/identity", get(identity_probe)).merge(accounts::routes()).route_layer(middleware::from_fn_with_state(state.clone(), require_actor)))

@@ -4,6 +4,7 @@ COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY build.rs ./
 COPY migrations ./migrations
 COPY src ./src
+COPY docs/openapi.json ./docs/openapi.json
 RUN cargo build --release --locked
 
 FROM debian:bookworm-slim AS runtime

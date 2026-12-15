@@ -4,6 +4,7 @@ services:
     build: .
     environment:
       NOTES_ENV: development
+      NOTES_DOCS_ENABLED: "${NOTES_DOCS_ENABLED:-false}"
       NOTES_BIND: 0.0.0.0:8080
       NOTES_ALLOW_NON_LOOPBACK: "true"
       NOTES_DATABASE_URL_FILE: /db-secret/url

@@ -1,4 +1,4 @@
-use notes_service::{config::Config, authentication::{Provider, Settings}, database, storage, router_with_storage};
+use notes_service::{config::Config, authentication::{Provider, Settings}, database, storage, router_with_options};
 use std::{io, process::ExitCode};
 
 #[tokio::main]
@@ -62,7 +62,7 @@ async fn run(config: Config, pool: Option<sqlx::PgPool>, identity: Option<notes_
             }
         }))
     }else{None};
-    let result=axum::serve(listener, router_with_storage(pool, identity,store))
+    let result=axum::serve(listener, router_with_options(pool, identity,store,config.docs_enabled))
         .with_graceful_shutdown(async move {
             tokio::select! {
                 _ = interrupt.recv() => {},

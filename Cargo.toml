@@ -25,5 +25,7 @@ sha2 = "=0.10.9"
 tokio-util = { version = "=0.7.18", features = ["io"] }
 fs2 = "=0.4.3"
 
+utoipa-swagger-ui = { version = "=9.0.2", default-features = false, features = ["vendored"] }
+
 [dev-dependencies]
 tower = { version = "=0.5.3", features = ["util"] }

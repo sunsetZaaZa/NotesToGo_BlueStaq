@@ -9,3 +9,6 @@
 !build.rs
 !migrations/
 !migrations/**
+
+!docs/
+!docs/openapi.json

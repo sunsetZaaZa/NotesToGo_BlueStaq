@@ -3,6 +3,7 @@ use std::{env, fmt, net::SocketAddr};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Config {
     pub bind: SocketAddr,
+    pub docs_enabled: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -48,7 +49,12 @@ impl Config {
         if !bind.ip().is_loopback() && !allow_non_loopback {
             return Err(ConfigError("non-loopback bind requires explicit development opt-in"));
         }
-        Ok(Self { bind })
+        let docs_enabled = match get("NOTES_DOCS_ENABLED")?.as_deref() {
+            None | Some("false") => false,
+            Some("true") => true,
+            _ => return Err(ConfigError("NOTES_DOCS_ENABLED must be true or false")),
+        };
+        Ok(Self { bind, docs_enabled })
     }
 }
 
