@@ -59,9 +59,7 @@ class BackupTests(unittest.TestCase):
                 make_tar(path)
             elif name == 'production.env':
                 path.write_text('\n'.join(k+'='+v for k,v in fixture.items())+'\n')
-            else:
-                path.write_text('smtp-test-secret\n')
-        self.data.update(format=2,mode='cold-compose-production',project='notes-prod-source',images={s:'sha256:'+'d'*64 for s in b.PROD_IMAGES})
+        self.data.update(format=3,mode='cold-compose-production',project='notes-prod-source',images={s:'sha256:'+'d'*64 for s in b.PROD_IMAGES})
         self.data['files']={n:{'bytes':(self.root/n).stat().st_size,'sha256':b.digest(self.root/n)} for n in b.PROD_FILES}
         (self.root/'manifest.json').write_text(json.dumps(self.data))
         self.assertEqual(b.verify(self.root),self.data)

@@ -19,7 +19,7 @@ SECRETS = ('postgres_bootstrap_password', 'notes_runtime_password', 'notes_migra
 FILES = {v + '.tar' for v in VOLUMES} | {'secret-' + s for s in SECRETS}
 IMAGES = ('postgres', 'rauthy')
 PROD_VOLUMES = VOLUMES + ('caddy_data', 'caddy_config')
-PROD_SECRETS = SECRETS + ('rauthy_smtp_password',)
+PROD_SECRETS = SECRETS
 PROD_IMAGES = IMAGES + ('caddy',)
 PROD_FILES = {v + '.tar' for v in PROD_VOLUMES} | {'secret-' + s for s in PROD_SECRETS} | {'production.env'}
 
@@ -66,8 +66,8 @@ def verify(directory):
     manifest = directory / 'manifest.json'
     require(regular(manifest) and manifest.stat().st_size <= 65536, 'Backup manifest missing or oversized')
     data = json.loads(manifest.read_text(encoding='utf-8'))
-    require(isinstance(data, dict) and (data.get('format'), data.get('mode')) in {(1,'cold-compose'),(2,'cold-compose-production')}, 'Unsupported backup format')
-    production = data['format'] == 2
+    require(isinstance(data, dict) and (data.get('format'), data.get('mode')) in {(1,'cold-compose'),(3,'cold-compose-production')}, 'Unsupported backup format')
+    production = data['format'] == 3
     files = PROD_FILES if production else FILES
     images = PROD_IMAGES if production else IMAGES
     require(isinstance(data.get('project'), str) and re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,62}', data['project']), 'Invalid source project')
@@ -89,10 +89,6 @@ def verify(directory):
             spec = importlib.util.spec_from_file_location('production_preflight', ROOT/'scripts/production-preflight.py')
             module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
             module.parse_env(file)
-        elif name == 'secret-rauthy_smtp_password':
-            require(file.stat().st_size <= 1025, 'Invalid SMTP secret length')
-            secret = file.read_bytes()
-            require(re.fullmatch(rb'[\x20-\x7e]{1,1024}\n?', secret) and b"'" not in secret and b'$SECRETS' not in secret and secret.strip(), 'Invalid SMTP secret format')
         else:
             require(file.stat().st_size <= 65, 'Invalid secret file size')
             secret = file.read_bytes()
@@ -212,7 +208,7 @@ def backup(project, directory):
             out.flush()
             os.fsync(out.fileno())
     project.stopped()
-    manifest = {'format': 2 if project.production else 1, 'mode': 'cold-compose-production' if project.production else 'cold-compose', 'created_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    manifest = {'format': 3 if project.production else 1, 'mode': 'cold-compose-production' if project.production else 'cold-compose', 'created_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 'project': project.name, 'tree': tree, 'compose_sha256': digest(project.compose_file), 'images': images,
                 'files': {name: {'bytes': (directory / name).stat().st_size, 'sha256': digest(directory / name)} for name in sorted(project.file_names)}}
     with (directory / 'manifest.json').open('x', encoding='utf-8') as f:
@@ -228,7 +224,7 @@ def backup(project, directory):
 
 def restore(project, directory):
     manifest = verify(directory)
-    require(project.production == (manifest['format'] == 2), 'Backup and target deployment modes differ')
+    require(project.production == (manifest['format'] == 3), 'Backup and target deployment modes differ')
     require(project.name != manifest['project'], 'Restore requires a different isolated Compose project')
     require(source_tree() == manifest['tree'] and digest(project.compose_file) == manifest['compose_sha256'], 'Restore requires the exact committed source tree and Compose configuration')
     require(not project.containers() and not project.volumes() and not any(project.volume(v) in project.all_volumes() for v in project.volume_names), 'Restore target already exists; never overwrite')
