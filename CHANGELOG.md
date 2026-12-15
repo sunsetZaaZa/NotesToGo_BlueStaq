@@ -1,5 +1,13 @@
 # Changelog
 
+## NOTE-04 candidate (unqualified)
+
+- Provision local profiles by immutable Rauthy identity; add scoped directory and versioned preference updates.
+- Add team CRUD, membership administration and atomic ownership transfer, with no implicit content access.
+- Add single-use hashed invitations, verified-email or UUID binding, expiry, revocation and audit.
+- Add migration 0009 for administration only; content remains denied.
+- Add synthetic OIDC and disposable PostgreSQL lifecycle tests; execution remains pending.
+
 ## NOTE-03 candidate (unqualified)
 
 - Introduce Rauthy development Compose integration with private PostgreSQL credentials and Mailpit.

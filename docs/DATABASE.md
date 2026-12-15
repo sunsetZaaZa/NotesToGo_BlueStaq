@@ -1,4 +1,4 @@
-# Database setup and schema (NOTE-02 candidate)
+# Database setup and schema (NOTE-04 candidate)
 
 ## Model and decisions
 
@@ -25,7 +25,7 @@ erDiagram
     RESOURCES ||--o{ USER_RESOURCE_PREFERENCES : organized
 ```
 
-Migration order: 0001 identity/team, 0002 resource catalog, 0003 note/revisions, 0004 sharing, 0005 organization/audit, 0006 attachment metadata/jobs, 0007 role boundary/source owner, 0008 default function privileges. `resources` has generated subtype detail keys and deferred reciprocal foreign keys, preventing incomplete or wrong-kind rows at commit. Team owner must match exactly one member with role owner; transfer updates both in one transaction. Same-owner parent FK prohibits cross-owner and non-collection parents; deeper cycle/depth checks remain NOTE-06. Note format checks are shallow JSONB shape checks, not rich-text semantic validation. Generated `simple` search vector indexes title and server-extracted text. Grant source must refer to a grant received by the grantor under the same owner, and source is mandatory unless grantor is owner. Exact ancestry, capability ceiling, source state/cycles, cascade revocation and share version updates remain application logic. The numeric permission mask is documented in 0004; no API exposes it yet. Revisions and audit are protected by absence of runtime DML at this milestone; NOTE-05/08 must restrict future DML. Contiguous revisions and full semantic invariants are not claimed solely from the DDL.
+Migration order: 0001 identity/team, 0002 resource catalog, 0003 note/revisions, 0004 sharing, 0005 organization/audit, 0006 attachment metadata/jobs, 0007 role boundary/source owner, 0008 default function privileges, 0009 restricted user/team administration grants. `resources` has generated subtype detail keys and deferred reciprocal foreign keys, preventing incomplete or wrong-kind rows at commit. Team owner must match exactly one member with role owner; transfer updates both in one transaction. Same-owner parent FK prohibits cross-owner and non-collection parents; deeper cycle/depth checks remain NOTE-06. Note format checks are shallow JSONB shape checks, not rich-text semantic validation. Generated `simple` search vector indexes title and server-extracted text. Grant source must refer to a grant received by the grantor under the same owner, and source is mandatory unless grantor is owner. Exact ancestry, capability ceiling, source state/cycles, cascade revocation and share version updates remain application logic. The numeric permission mask is documented in 0004; no API exposes it yet. Revisions have no runtime DML; audit permits append-only INSERT for user/team actions with no runtime read, update or delete. NOTE-05/08 must restrict future DML. Contiguous revisions and full semantic invariants are not claimed solely from the DDL.
 
 ## Roles and lifecycle
 
@@ -33,10 +33,10 @@ Migration order: 0001 identity/team, 0002 resource catalog, 0003 note/revisions,
 |---|---|
 | postgres | Dedicated cluster bootstrap only; no API credential |
 | notes_migrator | Owner of notes_service; schema and migration ledger; no Rauthy DB connect |
-| notes_runtime | CONNECT to notes_service, USAGE public, SELECT migration ledger only; no business data or schema DDL |
+| notes_runtime | CONNECT to notes_service, USAGE public, SELECT migration ledger; scoped column grants for profiles, teams/members/invitations, append-only audit; no content data or schema DDL |
 | rauthy_service | Owner of rauthy; no notes_service connect; Rauthy process isolated in NOTE-03 |
 
-The migration runner checks database and role names; runtime pool checks its role and denies elevated role flags. This is **not** an RLS implementation. Future PRs add narrowly scoped grants and RLS before resource routes. Use a dedicated cluster or have a DBA provision equivalent roles/database privileges; do not execute the development bootstrap on a shared production cluster. The SQLx migration ledger checks exact embedded versions, success and checksums; it is not a full schema drift detector. Bootstrap reasserts configured application role passwords; keep generated files, credential volumes and DB volume private. Do not change bootstrap password file on an existing cluster without explicit password rotation. Secrets in volume snapshots are sensitive. Use LF for generated secrets; prior Windows bootstrap CRLF is preserved for existing NOTE-01 clusters. No Rauthy admin secret is present.
+The migration runner checks database and role names; runtime pool checks its role and denies elevated role flags. This is **not** an RLS implementation. NOTE-04 administration authorization is enforced in the REST layer under the ACL lock; NOTE-05 adds RLS before resource routes. Use a dedicated cluster or have a DBA provision equivalent roles/database privileges; do not execute the development bootstrap on a shared production cluster. The SQLx migration ledger checks exact embedded versions, success and checksums; it is not a full schema drift detector. Bootstrap reasserts configured application role passwords; keep generated files, credential volumes and DB volume private. Do not change bootstrap password file on an existing cluster without explicit password rotation. Secrets in volume snapshots are sensitive. Use LF for generated secrets; prior Windows bootstrap CRLF is preserved for existing NOTE-01 clusters. No Rauthy admin secret is present.
 
 ## Docker Compose (recommended)
 

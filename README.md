@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-03 implementation candidate (qualification blocked).** Rauthy/OIDC validation, a development identity deployment and the authenticated identity probe are present alongside the PostgreSQL foundation. User provisioning, resource authorization and note CRUD remain subsequent PRs. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
+**NOTE-04 implementation candidate (qualification blocked).** Rauthy/OIDC validation, local profiles, team administration and single-use invitations are present alongside the PostgreSQL foundation. Resource authorization and note CRUD remain subsequent PRs. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -22,6 +22,8 @@ Add personal project notes here.
 - [NOTE-01 report](docs/implementation/NOTE-01.md)
 - [NOTE-02 report](docs/implementation/NOTE-02.md)
 - [NOTE-03 report](docs/implementation/NOTE-03.md)
+- [NOTE-04 report](docs/implementation/NOTE-04.md)
+- [Profiles, teams and invitations: complete API contracts and examples](docs/ACCOUNTS.md)
 - [Rauthy setup and identity tests](docs/IDENTITY.md)
 - [Database setup and schema](docs/DATABASE.md)
 
@@ -51,7 +53,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-03-rauthy Notes_Service_NOTE-03.bundle notes-service
+git clone -b feature/NOTE-04-users-teams Notes_Service_NOTE-04.bundle notes-service
 cd notes-service
 ```
 
@@ -113,7 +115,7 @@ Stop with `docker compose down` (named DB volume retained). **Do not run `docker
 
 | Name | Default | Meaning |
 |---|---|---|
-| `NOTES_ENV` | none | Must be `development` at NOTE-03; otherwise startup fails |
+| `NOTES_ENV` | none | Must be `development` at NOTE-04; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
@@ -130,13 +132,43 @@ For external PostgreSQL, use TLS with `sslmode=verify-full` and a trusted CA. Th
 
 ## REST API reference (implemented candidate)
 
-Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe is implemented; no note or team endpoints are implemented yet. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
+Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe, profiles and team administration are implemented candidates. No note endpoints are implemented yet. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
 
 | Method | Route | Inputs | Success / error |
 |---|---|---|---|
 | GET / HEAD | `/health/live` | none | 200; GET body `{"status":"live"}` |
 | GET / HEAD | `/health/ready` | none | 200 `{"status":"ready"}`; 503 `DATABASE_NOT_READY` or `IDENTITY_NOT_READY` |
-| GET / HEAD | `/api/v1/identity` | `Authorization: Bearer <access-token>`; no path/query/body parameters | 200 `{"issuer":"...","subject":"..."}`; 401 invalid/missing token; 403 missing scope; 503 identity unavailable |
+| GET / HEAD | `/api/v1/identity` | `Authorization: Bearer <access-token>`; no path/query/body parameters | 200 `{"issuer":"...","subject":"..."}`; 401 invalid/missing token; 403 missing scope or local disable; 503 identity/database unavailable |
+
+All application routes below require a bearer access token. Path identifiers are UUIDs. `expectedVersion` is mandatory for versioned changes. JSON body inputs, query parameters, response examples, all cURL requests, role restrictions, and Postman/Bruno setup are specified in [ACCOUNTS.md](docs/ACCOUNTS.md).
+
+| Method | Route | Inputs | Success |
+|---|---|---|---|
+| GET | `/api/v1/users/me` | none | 200 profile |
+| PATCH | `/api/v1/users/me` | expectedVersion, displayName/preferences | 200 profile |
+| GET | `/api/v1/users/directory` | teamId and/or exact, after, limit | 200 page |
+| GET | `/api/v1/teams` | after, limit | 200 page |
+| POST | `/api/v1/teams` | name, description optional | 201 team |
+| GET | `/api/v1/teams/{id}` | id | 200 team |
+| PATCH | `/api/v1/teams/{id}` | expectedVersion, name/description | 200 team |
+| DELETE | `/api/v1/teams/{id}` | expectedVersion | 204 |
+| GET | `/api/v1/teams/{id}/members` | after, limit | 200 page |
+| PATCH | `/api/v1/teams/{id}/members/{userId}` | expectedVersion, role | 200 team |
+| DELETE | `/api/v1/teams/{id}/members/{userId}` | expectedVersion | 204 |
+| POST | `/api/v1/teams/{id}/transfer-ownership` | expectedVersion, userId | 200 team |
+| GET | `/api/v1/teams/{id}/invitations` | after, limit | 200 page |
+| POST | `/api/v1/teams/{id}/invitations` | targetUserId or email, role, expiresInSeconds optional | 201 invitation + token |
+| DELETE | `/api/v1/teams/{id}/invitations/{inviteId}` | none | 204 |
+| POST | `/api/v1/team-invitations/accept` | token | 200 team |
+
+For example, with a short-lived access token:
+
+```sh
+curl -fsS -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:8080/api/v1/users/me
+curl -fsS -X POST -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"name":"Engineering"}' http://127.0.0.1:8080/api/v1/teams
+```
+
+In existing Rauthy installations enable `email` in allowed/default client scopes before using email invitations; bootstrap only creates clients in fresh deployments. No invitation email is sent by the Notes backend; deliver the single-use token privately. Team membership does not confer access to private notes. Pagination is bounded; local disable is checked live. 400 invalid input; 401 invalid/missing token; 403 permission/local-disabled; 404 missing/inaccessible resource or invalid invitation; 409 stale version; 503 dependency unavailable. Full examples and security semantics are in [ACCOUNTS.md](docs/ACCOUNTS.md).
 
 Unknown routes return 404 (`NOT_FOUND`); unsupported methods on known routes return 405 (`METHOD_NOT_ALLOWED`). JSON errors use `{"error":{"code":"IDENTITY_NOT_READY","message":"Identity provider is unavailable.","requestId":"<server-generated UUID>"}}`. Each routed response has `X-Request-Id`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Do not log bearer tokens or note contents.
 
@@ -189,7 +221,7 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-03 extends the NOTE-02 candidate branch. None of `note-01` through `note-03` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-04 extends the NOTE-03 candidate branch. None of `note-01` through `note-04` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 
