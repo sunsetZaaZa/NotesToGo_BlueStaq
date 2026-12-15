@@ -1,5 +1,11 @@
 # Changelog
 
+## NOTE-08 candidate (unqualified)
+
+- Add revision listing, detail, structured comparison and content-only restoration with separate history permission.
+- Enforce deferred snapshot consistency and predecessor checks; return authorized current/expected versions on stale note and collection writes.
+- Add distinct-user race, history revocation, restore and constraint tests; runtime qualification pending.
+
 ## NOTE-07 candidate (unqualified)
 
 - Add note CRUD, same-owner collection placement and recoverable deletion with atomic versioned snapshots.

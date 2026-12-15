@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-07 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Public revision history and share management remain NOTE-08/09. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
+**NOTE-08 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present; public share management remains NOTE-09. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -26,6 +26,8 @@ Add personal project notes here.
 - [NOTE-05 report](docs/implementation/NOTE-05.md)
 - [NOTE-06 report](docs/implementation/NOTE-06.md)
 - [NOTE-07 report](docs/implementation/NOTE-07.md)
+- [NOTE-08 report](docs/implementation/NOTE-08.md)
+- [Revision API contracts and examples](docs/REVISIONS.md)
 - [Notes API, content schema and examples](docs/NOTES.md)
 - [Collections API contracts and cURL examples](docs/COLLECTIONS.md)
 - [Resource authorization and RLS](docs/AUTHORIZATION.md)
@@ -60,7 +62,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-07-notes Notes_Service_NOTE-07.bundle notes-service
+git clone -b feature/NOTE-08-revisions Notes_Service_NOTE-08.bundle notes-service
 cd notes-service
 ```
 
@@ -122,7 +124,7 @@ Stop with `docker compose down` (named DB volume retained). **Do not run `docker
 
 | Name | Default | Meaning |
 |---|---|---|
-| `NOTES_ENV` | none | Must be `development` at NOTE-07; otherwise startup fails |
+| `NOTES_ENV` | none | Must be `development` at NOTE-08; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
@@ -139,7 +141,7 @@ For external PostgreSQL, use TLS with `sslmode=verify-full` and a trusted CA. Th
 
 ## REST API reference (implemented candidate)
 
-Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe, profiles and team administration are implemented candidates. Collections and notes are implemented candidates; public revision history and share mutations are not yet exposed. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
+Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe, profiles and team administration are implemented candidates. Collections and notes are implemented candidates; revision history and restoration are implemented candidates; share mutations are not yet exposed. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
 
 | Method | Route | Inputs | Success / error |
 |---|---|---|---|
@@ -192,6 +194,20 @@ See [COLLECTIONS.md](docs/COLLECTIONS.md) for full permissions, parameters, resp
 | DELETE | `/api/v1/notes/{id}` | expectedVersion query | 204 |
 | POST | `/api/v1/notes/{id}/move` | expectedVersion, collectionId (UUID/null), confirmExposure? | 200 full note |
 | POST | `/api/v1/notes/{id}/restore` | expectedVersion, confirmExposure? | 200 full note |
+| GET | `/api/v1/notes/{id}/revisions` | after? (version), limit? (1–100) | 200 revision metadata page |
+| GET | `/api/v1/notes/{id}/revisions/{version}` | version (positive integer) | 200 historical snapshot |
+| GET | `/api/v1/notes/{id}/revisions/compare` | fromVersion, toVersion | 200 two snapshots and changed fields |
+| POST | `/api/v1/notes/{id}/revisions/{version}/restore` | expectedVersion | 200 full note (new version) |
+
+Revision reads require read + readHistory; historical content restoration also requires edit. Restoring creates a new version, never changes shares or placement. Authorized stale note and collection mutations return current and expected versions in the 409 error. See [REVISIONS.md](docs/REVISIONS.md) for complete response properties, errors and cURL/PowerShell/Postman/Bruno usage.
+
+```bash
+curl -fsS "$BASE_URL/api/v1/notes/$NOTE_ID/revisions?limit=10" -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -fsS "$BASE_URL/api/v1/notes/$NOTE_ID/revisions/1" -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -fsS "$BASE_URL/api/v1/notes/$NOTE_ID/revisions/compare?fromVersion=1&toVersion=2" -H "Authorization: Bearer $ACCESS_TOKEN"
+# Replace expectedVersion with the actual current version.
+curl -fsS -X POST "$BASE_URL/api/v1/notes/$NOTE_ID/revisions/1/restore" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"expectedVersion":2}'
+```
 
 Note writes require read/edit or appropriate collection/owner authority; every accepted mutation creates an atomic revision. Read-only recipients cannot edit; edit does not imply sharing. Stale versions return 409. Notes support `plain_text`, `markdown` and `rich_text` (schema 1); body max 3 MiB, compact content max 2 MiB, rich depth 32 and 20,000 nodes; duplicate document keys rejected. Search extraction prefix limited to 128 KiB; full content preserved. List/GET use RLS. Explicit inherited exposure acceptance required for shared destinations. See [NOTES.md](docs/NOTES.md) for complete rich-text vocabulary, permission rules and errors (including 413 and 422).
 
@@ -274,7 +290,7 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-07 extends the NOTE-06 candidate branch. None of `note-01` through `note-07` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-08 extends the NOTE-07 candidate branch. None of `note-01` through `note-08` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 
