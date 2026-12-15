@@ -1,6 +1,7 @@
 pub mod authentication;
 pub mod config;
 pub mod database;
+mod accounts;
 
 use axum::{
     Extension, Json, Router,
@@ -105,7 +106,13 @@ async fn require_actor(State(state): State<AppState>, mut request: Request, next
     }
 }
 
-async fn identity_probe(Extension(actor): Extension<authentication::Actor>) -> Json<authentication::Actor> { Json(actor) }
+async fn identity_probe(State(state): State<AppState>, Extension(actor): Extension<authentication::Actor>, Extension(id): Extension<RequestId>) -> Response {
+    // The identity-only probe remains available without a DB for isolated OIDC tests.
+    if state.pool.is_some() {
+        if let Err(response) = accounts::provision_probe(&state, &actor, id).await { return response; }
+    }
+    Json(actor).into_response()
+}
 
 async fn not_found(Extension(id): Extension<RequestId>) -> Response {
     error(StatusCode::NOT_FOUND, "NOT_FOUND", "Resource not found.", id)
@@ -154,7 +161,7 @@ pub fn router_with_services(pool: Option<sqlx::PgPool>, identity: Option<authent
     Router::new()
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
-        .route("/api/v1/identity", get(identity_probe).route_layer(middleware::from_fn_with_state(state.clone(), require_actor)))
+        .merge(Router::new().route("/api/v1/identity", get(identity_probe)).merge(accounts::routes()).route_layer(middleware::from_fn_with_state(state.clone(), require_actor)))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(middleware::from_fn(request_context))

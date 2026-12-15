@@ -120,3 +120,9 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/v1/teams/{id}/invitations/{inviteId}",delete(invitations::revoke))
         .route("/api/v1/team-invitations/accept",post(invitations::accept))
 }
+
+/// With a configured DB the identity probe also provisions and checks the local enabled flag.
+pub(super) async fn provision_probe(state:&AppState, actor:&Actor, id:RequestId)->std::result::Result<(),Response> {
+    let result:Result<()> = async { let session=Session::start(state,actor,id).await?; session.tx.commit().await?; Ok(()) }.await;
+    result.map_err(|Fault(status,code,message)|error(status,code,message,id))
+}
