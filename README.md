@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-12 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. Local attachment upload/download, revision references, logical duplication and durable cleanup are now implemented as candidates. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
+**NOTE-13 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. Local attachment upload/download, revision references, logical duplication and durable cleanup are now implemented as candidates. OpenAPI, opt-in Swagger UI, generated cURL examples, Postman and Bruno collections now cover 127 operations. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -27,6 +27,9 @@ Add personal project notes here.
 - [NOTE-06 report](docs/implementation/NOTE-06.md)
 - [NOTE-07 report](docs/implementation/NOTE-07.md)
 - [NOTE-08 report](docs/implementation/NOTE-08.md)
+- [NOTE-13 report](docs/implementation/NOTE-13.md)
+- [Complete REST API reference](docs/API_REFERENCE.md)
+- [API clients and Swagger UI setup](docs/API_CLIENTS.md)
 - [NOTE-12 report](docs/implementation/NOTE-12.md)
 - [Attachment API and durable storage](docs/ATTACHMENTS.md)
 - [NOTE-11 report](docs/implementation/NOTE-11.md)
@@ -49,6 +52,7 @@ Exact direct dependency pins are in `Cargo.toml`; full transitive versions requi
 
 | Library | Version | Use |
 |---|---|---|
+| utoipa-swagger-ui | 9.0.2 | Embedded vendored Swagger UI assets; opt-in docs |
 | sha2 | 0.10.9 | SHA-256 attachment integrity |
 | tokio-util | 0.7.18 | Streaming download file reader |
 | fs2 | 0.4.3 | Exclusive local storage lock |
@@ -73,7 +77,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-12-attachments Notes_Service_NOTE-12.bundle notes-service
+git clone -b feature/NOTE-13-api-clients Notes_Service_NOTE-13.bundle notes-service
 cd notes-service
 ```
 
@@ -135,7 +139,8 @@ Stop with `docker compose down` (named DB volume retained). **Do not run `docker
 
 | Name | Default | Meaning |
 |---|---|---|
-| `NOTES_ENV` | none | Must be `development` at NOTE-12; otherwise startup fails |
+| `NOTES_DOCS_ENABLED` | false | Explicit true enables `/docs` and `/openapi.json`; trusted development only |
+| `NOTES_ENV` | none | Must be `development` at NOTE-13; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
@@ -152,12 +157,21 @@ For external PostgreSQL, use TLS with `sslmode=verify-full` and a trusted CA. Th
 
 ## REST API reference (implemented candidate)
 
-Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe, profiles and team administration are implemented candidates. Collections and notes are implemented candidates; revision history and restoration are implemented candidates; share mutations and organization/lifecycle endpoints are implemented candidates. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
+**Complete endpoint reference:** [API_REFERENCE.md](docs/API_REFERENCE.md) covers every method, path and parameter, success/error status, JSON request examples, response schemas and executable cURL wrapper commands. Module API documents below explain the detailed permission semantics. Import [Postman collection](api-clients/postman/Notes-Service.postman_collection.json) and [empty Local environment](api-clients/postman/Local.postman_environment.json), or open `api-clients/bruno/` as a Bruno collection. [API_CLIENTS.md](docs/API_CLIENTS.md) contains Windows/macOS/Ubuntu setup and the two-user acceptance workflow. For development, set `NOTES_DOCS_ENABLED=true` before starting the API/Compose, then open `/docs` or retrieve `/openapi.json`. These endpoints are disabled by default and return 404 when disabled. No account credentials are included. Do not bulk-run mutation examples.
+
+| Method | Documentation route | Inputs / result |
+|---|---|---|
+| GET / HEAD | `/openapi.json` | none; 200 JSON spec, 404 disabled |
+| GET / HEAD | `/docs` or `/docs/` | none; 200 Swagger HTML, 404 disabled |
+| GET / HEAD | `/docs/{asset}` | `init.js`, `swagger-ui.css` or `swagger-ui-bundle.js`; 200 asset, 404 unknown/disabled, 503 unavailable |
+
+
+Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe, profiles and team administration are implemented candidates. Collections and notes are implemented candidates; revision history and restoration are implemented candidates; share mutations and organization/lifecycle endpoints are implemented candidates. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract and opt-in hosted Swagger UI).
 
 | Method | Route | Inputs | Success / error |
 |---|---|---|---|
 | GET / HEAD | `/health/live` | none | 200; GET body `{"status":"live"}` |
-| GET / HEAD | `/health/ready` | none | 200 `{"status":"ready"}`; 503 `DATABASE_NOT_READY` or `IDENTITY_NOT_READY` |
+| GET / HEAD | `/health/ready` | none | 200 `{"status":"ready"}`; 503 `DATABASE_NOT_READY`, `IDENTITY_NOT_READY` or `STORAGE_NOT_READY` |
 | GET / HEAD | `/api/v1/identity` | `Authorization: Bearer <access-token>`; no path/query/body parameters | 200 `{"issuer":"...","subject":"..."}`; 401 invalid/missing token; 403 missing scope or local disable; 503 identity/database unavailable |
 
 All application routes below require a bearer access token. Path identifiers are UUIDs. `expectedVersion` is mandatory for versioned changes. JSON body inputs, query parameters, response examples, all cURL requests, role restrictions, and Postman/Bruno setup are specified in [ACCOUNTS.md](docs/ACCOUNTS.md).
@@ -295,7 +309,7 @@ curl.exe -i http://127.0.0.1:8080/health/ready
 .\api-clients\curl\health.ps1
 ```
 
-For Postman or Bruno, create a GET request to either health URL, choose No Auth, no body, and send. Expected statuses: live 200 and ready 200 when both dependencies are ready (503 otherwise). Importable full collections will be maintained as application endpoints are implemented. Full collections are not yet included.
+For Postman or Bruno, create a GET request to either health URL, choose No Auth, no body, and send. Expected statuses: live 200 and ready 200 when both dependencies are ready (503 otherwise). Full generated Postman and Bruno collections are now included; see [API_CLIENTS.md](docs/API_CLIENTS.md).
 
 ### Organization and lifecycle REST contract
 
@@ -362,7 +376,7 @@ curl -fsS "$BASE_URL/api/v1/trash?type=note" -H "Authorization: Bearer $ACCESS_T
 curl -fsS -X DELETE "$BASE_URL/api/v1/trash/$DELETED_ID?expectedVersion=$DV&confirm=true" -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
-These are separate operation examples, not an automatically executed script. In PowerShell use `curl.exe` and save a JSON payload to a UTF-8 file (e.g. `@{expectedVersion=1} | ConvertTo-Json | Set-Content -Encoding utf8NoBOM body.json` in PowerShell 7); use `--data-binary '@body.json'`. In Postman or Bruno select the method/path above, Bearer token, query parameters and raw JSON where applicable. Import `docs/openapi.json` for request shapes; curated client collections are planned for NOTE-13. Examples are not live-verified.
+These are separate operation examples, not an automatically executed script. In PowerShell use `curl.exe` and save a JSON payload to a UTF-8 file (e.g. `@{expectedVersion=1} | ConvertTo-Json | Set-Content -Encoding utf8NoBOM body.json` in PowerShell 7); use `--data-binary '@body.json'`. In Postman or Bruno select the method/path above, Bearer token, query parameters and raw JSON where applicable. Import `docs/openapi.json` for request shapes; curated client collections are included in `api-clients/`. Examples are not live-verified.
 
 
 ## Rauthy account setup and API authentication
@@ -395,7 +409,7 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-12 extends the NOTE-11 candidate branch. None of `note-01` through `note-12` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-13 extends the NOTE-12 candidate branch. None of `note-01` through `note-13` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## NOTE-13 candidate (unqualified)
+
+- Add opt-in same-origin Swagger UI with vendored assets and embedded OpenAPI.
+- Generate complete operation reference, cURL payloads, Postman and Bruno collections from the contract.
+- Add cross-platform cURL example runner, schema and transport checks, and real two-user acceptance workflow. Runtime and actual API-client execution remain pending.
+
 ## NOTE-12 candidate (unqualified)
 
 - Add streaming multipart upload, verified download, metadata, removal and private persistent local storage.
