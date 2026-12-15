@@ -50,6 +50,27 @@ class BackupTests(unittest.TestCase):
     def test_complete_backup(self):
         self.assertEqual(b.verify(self.root), self.data)
 
+    def test_production_backup_format_and_mode_guard(self):
+        import runpy
+        fixture=runpy.run_path(str(Path(__file__).with_name('test-production-preflight.py')))['VALUES']
+        for name in b.PROD_FILES-b.FILES:
+            path=self.root/name
+            if name.endswith('.tar'):
+                make_tar(path)
+            elif name == 'production.env':
+                path.write_text('\n'.join(k+'='+v for k,v in fixture.items())+'\n')
+            else:
+                path.write_text('smtp-test-secret\n')
+        self.data.update(format=2,mode='cold-compose-production',project='notes-prod-source',images={s:'sha256:'+'d'*64 for s in b.PROD_IMAGES})
+        self.data['files']={n:{'bytes':(self.root/n).stat().st_size,'sha256':b.digest(self.root/n)} for n in b.PROD_FILES}
+        (self.root/'manifest.json').write_text(json.dumps(self.data))
+        self.assertEqual(b.verify(self.root),self.data)
+        target=b.Compose('other')
+        with patch.object(target,'docker') as docker, self.assertRaises(ValueError): b.restore(target,self.root)
+        docker.assert_not_called()
+        with self.assertRaises(ValueError): b.Compose('notes-prod-source')
+        self.assertIn('compose.production.yaml',str(b.Compose('notes-prod-other',True).prefix))
+
     def test_corruption(self):
         p = self.root/'postgres_data.tar'
         with p.open('ab') as f:

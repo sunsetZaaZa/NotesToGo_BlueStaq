@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cold backup of the dedicated development Compose project; never starts/stops services.
+"""Cold backup of the dedicated development or production Compose project; never starts/stops services.
 Archives are confidential, not encrypted. Use a trusted local Docker daemon and private storage.
 """
 import argparse
@@ -18,6 +18,11 @@ VOLUMES = ('postgres_data', 'rauthy_data', 'rauthy_config', 'attachment_data', '
 SECRETS = ('postgres_bootstrap_password', 'notes_runtime_password', 'notes_migrator_password', 'rauthy_db_password', 'rauthy_raft_secret', 'rauthy_api_secret', 'rauthy_encryption_key')
 FILES = {v + '.tar' for v in VOLUMES} | {'secret-' + s for s in SECRETS}
 IMAGES = ('postgres', 'rauthy')
+PROD_VOLUMES = VOLUMES + ('caddy_data', 'caddy_config')
+PROD_SECRETS = SECRETS + ('rauthy_smtp_password',)
+PROD_IMAGES = IMAGES + ('caddy',)
+PROD_FILES = {v + '.tar' for v in PROD_VOLUMES} | {'secret-' + s for s in PROD_SECRETS} | {'production.env'}
+
 
 
 def require(condition, message):
@@ -61,11 +66,14 @@ def verify(directory):
     manifest = directory / 'manifest.json'
     require(regular(manifest) and manifest.stat().st_size <= 65536, 'Backup manifest missing or oversized')
     data = json.loads(manifest.read_text(encoding='utf-8'))
-    require(isinstance(data, dict) and data.get('format') == 1 and data.get('mode') == 'cold-compose', 'Unsupported backup format')
+    require(isinstance(data, dict) and (data.get('format'), data.get('mode')) in {(1,'cold-compose'),(2,'cold-compose-production')}, 'Unsupported backup format')
+    production = data['format'] == 2
+    files = PROD_FILES if production else FILES
+    images = PROD_IMAGES if production else IMAGES
     require(isinstance(data.get('project'), str) and re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,62}', data['project']), 'Invalid source project')
-    require(set(data.get('files', {})) == FILES, 'Incomplete backup inventory')
-    require(set(p.name for p in directory.iterdir()) == FILES | {'manifest.json'}, 'Unexpected backup files')
-    require(set(data.get('images', {})) == set(IMAGES), 'Missing image identities')
+    require(set(data.get('files', {})) == files, 'Incomplete backup inventory')
+    require(set(p.name for p in directory.iterdir()) == files | {'manifest.json'}, 'Unexpected backup files')
+    require(set(data.get('images', {})) == set(images), 'Missing image identities')
     for image in data['images'].values():
         require(isinstance(image, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', image), 'Invalid image ID')
     require(re.fullmatch(r'[0-9a-f]{40,64}', data.get('tree', '')), 'Invalid source tree')
@@ -75,6 +83,16 @@ def verify(directory):
         require(regular(file) and file.stat().st_size == entry.get('bytes') and digest(file) == entry.get('sha256'), 'Backup file missing or checksum mismatch: ' + name)
         if name.endswith('.tar'):
             archive_check(file)
+        elif name == 'production.env':
+            # Apply the same narrow syntax and host validation as deployment preflight.
+            import importlib.util
+            spec = importlib.util.spec_from_file_location('production_preflight', ROOT/'scripts/production-preflight.py')
+            module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+            module.parse_env(file)
+        elif name == 'secret-rauthy_smtp_password':
+            require(file.stat().st_size <= 1025, 'Invalid SMTP secret length')
+            secret = file.read_bytes()
+            require(re.fullmatch(rb'[\x20-\x7e]{1,1024}\n?', secret) and b"'" not in secret and b'$SECRETS' not in secret and secret.strip(), 'Invalid SMTP secret format')
         else:
             require(file.stat().st_size <= 65, 'Invalid secret file size')
             secret = file.read_bytes()
@@ -93,10 +111,20 @@ def run(args, *, stdin=None, stdout=None, capture=False):
 
 
 class Compose:
-    def __init__(self, name):
+    def __init__(self, name, production=False):
         require(re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,62}', name), 'Invalid explicit Compose project name')
         self.name = name
-        self.prefix = ['docker', 'compose', '--project-directory', str(ROOT), '-f', str(ROOT / 'compose.yaml'), '-p', name]
+        self.production = production
+        require(production == name.startswith('notes-prod-'), 'Use --production with notes-prod-* projects only')
+        self.volume_names = PROD_VOLUMES if production else VOLUMES
+        self.secret_names = PROD_SECRETS if production else SECRETS
+        self.image_names = PROD_IMAGES if production else IMAGES
+        self.file_names = PROD_FILES if production else FILES
+        self.compose_file = ROOT / ('compose.production.yaml' if production else 'compose.yaml')
+        self.prefix = ['docker', 'compose', '--project-directory', str(ROOT)]
+        if production:
+            self.prefix += ['--env-file', str(ROOT / '.env.production')]
+        self.prefix += ['-f', str(self.compose_file), '-p', name]
 
     def command(self, *args, **kwargs):
         return run(self.prefix + list(args), **kwargs)
@@ -118,7 +146,7 @@ class Compose:
 
     def stopped(self):
         require(not self.docker('ps', '-q', '--filter', 'label=com.docker.compose.project=' + self.name, capture=True), 'Stop all project containers first')
-        for name in VOLUMES:
+        for name in self.volume_names:
             volume = self.volume(name)
             info = json.loads(self.docker('volume', 'inspect', volume, capture=True))[0]
             labels = info.get('Labels') or {}
@@ -162,13 +190,15 @@ def private_copy(source, destination):
 def backup(project, directory):
     tree = source_tree()
     project.stopped()
-    images = {s: project.image(s) for s in IMAGES}
+    images = {s: project.image(s) for s in project.image_names}
     project.clean_database(images['postgres'])
     directory.mkdir(mode=0o700, parents=False, exist_ok=False)
     require((ROOT / 'secrets').is_dir() and not (ROOT / 'secrets').is_symlink(), 'Missing or unsafe secrets directory')
-    for name in SECRETS:
+    if project.production:
+        private_copy(ROOT / '.env.production', directory / 'production.env')
+    for name in project.secret_names:
         private_copy(ROOT / 'secrets' / name, directory / ('secret-' + name))
-    for name in VOLUMES:
+    for name in project.volume_names:
         project.stopped()
         with (directory / (name + '.tar')).open('xb') as out:
             # Dereference hard links (e.g. interrupted .part publication), never symlinks.
@@ -176,9 +206,9 @@ def backup(project, directory):
             out.flush()
             os.fsync(out.fileno())
     project.stopped()
-    manifest = {'format': 1, 'mode': 'cold-compose', 'created_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                'project': project.name, 'tree': tree, 'compose_sha256': digest(ROOT / 'compose.yaml'), 'images': images,
-                'files': {name: {'bytes': (directory / name).stat().st_size, 'sha256': digest(directory / name)} for name in sorted(FILES)}}
+    manifest = {'format': 2 if project.production else 1, 'mode': 'cold-compose-production' if project.production else 'cold-compose', 'created_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                'project': project.name, 'tree': tree, 'compose_sha256': digest(project.compose_file), 'images': images,
+                'files': {name: {'bytes': (directory / name).stat().st_size, 'sha256': digest(directory / name)} for name in sorted(project.file_names)}}
     with (directory / 'manifest.json').open('x', encoding='utf-8') as f:
         json.dump(manifest, f, indent=2, sort_keys=True); f.write('\n'); f.flush(); os.fsync(f.fileno())
     if os.name == 'posix':
@@ -192,20 +222,24 @@ def backup(project, directory):
 
 def restore(project, directory):
     manifest = verify(directory)
+    require(project.production == (manifest['format'] == 2), 'Backup and target deployment modes differ')
     require(project.name != manifest['project'], 'Restore requires a different isolated Compose project')
-    require(source_tree() == manifest['tree'] and digest(ROOT / 'compose.yaml') == manifest['compose_sha256'], 'Restore requires the exact committed source tree and Compose configuration')
-    require(not project.containers() and not project.volumes() and not any(project.volume(v) in project.all_volumes() for v in VOLUMES), 'Restore target already exists; never overwrite')
+    require(source_tree() == manifest['tree'] and digest(project.compose_file) == manifest['compose_sha256'], 'Restore requires the exact committed source tree and Compose configuration')
+    require(not project.containers() and not project.volumes() and not any(project.volume(v) in project.all_volumes() for v in project.volume_names), 'Restore target already exists; never overwrite')
     require(not (ROOT / 'secrets').exists() and not (ROOT / 'secrets').is_symlink(), 'Use a fresh checkout without local secrets')
     for image in manifest['images'].values():
         require(project.docker('image', 'inspect', '--format', '{{.Id}}', image, capture=True) == image, 'Original image unavailable; physical recovery requires exact image')
+    if project.production:
+        require(not (ROOT / '.env.production').exists() and not (ROOT / '.env.production').is_symlink(), 'Use fresh checkout without production environment')
+        private_copy(directory / 'production.env', ROOT / '.env.production')
     (ROOT / 'secrets').mkdir(mode=0o700)
-    for name in SECRETS:
+    for name in project.secret_names:
         private_copy(directory / ('secret-' + name), ROOT / 'secrets' / name)
     # Create only, never start; default Compose volumes and labels are installed.
     project.command('create', '--build')
     project.stopped()
-    require(all(project.image(s) == manifest['images'][s] for s in IMAGES), 'Target image differs; do not start partial restore')
-    for name in VOLUMES:
+    require(all(project.image(s) == manifest['images'][s] for s in project.image_names), 'Target image differs; do not start partial restore')
+    for name in project.volume_names:
         project.stopped()
         # Empty-volume guard runs inside the container. Tar owns restoration of numeric uid/gid and mode.
         with (directory / (name + '.tar')).open('rb') as inp:
@@ -222,6 +256,7 @@ def main():
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--project', help='Explicit Compose project; mandatory for backup/restore')
     parser.add_argument('--confirm-isolated', action='store_true')
+    parser.add_argument('--production', action='store_true', help='Use the separate production Compose project; restore only off-network')
     args = parser.parse_args()
     try:
         if args.operation == 'verify':
@@ -229,7 +264,7 @@ def main():
         else:
             require(args.project, 'Explicit --project required')
             require(args.operation != 'restore' or args.confirm_isolated, 'Restore requires --confirm-isolated')
-            {'backup': backup, 'restore': restore}[args.operation](Compose(args.project), args.directory)
+            {'backup': backup, 'restore': restore}[args.operation](Compose(args.project, args.production), args.directory)
     except (OSError, RuntimeError, ValueError, KeyError, TypeError, tarfile.TarError):
         # No raw exception details, paths or command output: may contain sensitive data.
         parser.exit(1, 'Backup/recovery failed. Inspect prerequisites privately; do not start a partial restore or reuse its target.\n')
