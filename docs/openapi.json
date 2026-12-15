@@ -99,7 +99,7 @@
         "security": [],
         "responses": {
           "503": {
-            "description": "Database or schema unavailable (DATABASE_NOT_READY) or OIDC signing keys unavailable (IDENTITY_NOT_READY).",
+            "description": "Database/schema, OIDC signing keys or attachment storage unavailable (DATABASE_NOT_READY, IDENTITY_NOT_READY, STORAGE_NOT_READY).",
             "headers": {
               "X-Request-Id": {
                 "description": "Server-generated request correlation UUID.",
@@ -140,7 +140,8 @@
                         "code": {
                           "enum": [
                             "DATABASE_NOT_READY",
-                            "IDENTITY_NOT_READY"
+                            "IDENTITY_NOT_READY",
+                            "STORAGE_NOT_READY"
                           ]
                         },
                         "message": {
@@ -158,7 +159,7 @@
             }
           },
           "200": {
-            "description": "Database and identity signing-key checks passed",
+            "description": "Database, identity signing keys and configured attachment storage checks passed",
             "content": {
               "application/json": {
                 "schema": {
@@ -193,7 +194,7 @@
         "security": [],
         "responses": {
           "503": {
-            "description": "Required dependencies unavailable (no body).",
+            "description": "Database/schema, OIDC signing keys or attachment storage unavailable (DATABASE_NOT_READY, IDENTITY_NOT_READY, STORAGE_NOT_READY).",
             "headers": {
               "X-Request-Id": {
                 "description": "Server-generated request correlation UUID.",
@@ -217,7 +218,7 @@
             }
           },
           "200": {
-            "description": "Ready (no body)",
+            "description": "Database, identity signing keys and configured attachment storage checks passed",
             "headers": {
               "X-Request-Id": {
                 "description": "Server-generated request correlation UUID.",

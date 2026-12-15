@@ -42,8 +42,8 @@ Authentication: None.
 
 | Status | Meaning | Response schema |
 |---|---|---|
-| 200 | Database and identity signing-key checks passed | `{"type": "object", "required": ["status"], "properties": {"status": {"const": "ready"}}}` (application/json) |
-| 503 | Database or schema unavailable (DATABASE_NOT_READY) or OIDC signing keys unavailable (IDENTITY_NOT_READY). | `{"type": "object", "required": ["error"], "properties": {"error": {"type": "object", "required": ["code", "message", "requestId"], "properties": {"code": {"enum": ["DATABASE_NOT_READY", "IDENTITY_NOT_READY"]}, "message": {"type": "string"}, "requestId": {"type": "string", "format": "uuid"}}}}}` (application/json) |
+| 200 | Database, identity signing keys and configured attachment storage checks passed | `{"type": "object", "required": ["status"], "properties": {"status": {"const": "ready"}}}` (application/json) |
+| 503 | Database/schema, OIDC signing keys or attachment storage unavailable (DATABASE_NOT_READY, IDENTITY_NOT_READY, STORAGE_NOT_READY). | `{"type": "object", "required": ["error"], "properties": {"error": {"type": "object", "required": ["code", "message", "requestId"], "properties": {"code": {"enum": ["DATABASE_NOT_READY", "IDENTITY_NOT_READY", "STORAGE_NOT_READY"]}, "message": {"type": "string"}, "requestId": {"type": "string", "format": "uuid"}}}}}` (application/json) |
 
 Executable cURL wrapper (Bash: `python3`; PowerShell: `python`):
 
@@ -59,8 +59,8 @@ Authentication: None.
 
 | Status | Meaning | Response schema |
 |---|---|---|
-| 200 | Ready (no body) | No body |
-| 503 | Required dependencies unavailable (no body). | No body |
+| 200 | Database, identity signing keys and configured attachment storage checks passed | No body |
+| 503 | Database/schema, OIDC signing keys or attachment storage unavailable (DATABASE_NOT_READY, IDENTITY_NOT_READY, STORAGE_NOT_READY). | No body |
 
 Executable cURL wrapper (Bash: `python3`; PowerShell: `python`):
 
