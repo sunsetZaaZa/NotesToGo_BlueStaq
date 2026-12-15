@@ -104,12 +104,21 @@ macro_rules! endpoint {
 mod profiles;
 mod teams;
 mod invitations;
+mod collections;
 fn ok(value:Value) -> Result<(Status,Value)> { Ok((Status::OK,value)) }
 fn created(value:Value) -> Result<(Status,Value)> { Ok((Status::CREATED,value)) }
 fn empty() -> Result<(Status,Value)> { Ok((Status::NO_CONTENT,Value::Null)) }
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
+        .route("/api/v1/collections",get(collections::list).post(collections::create))
+        .route("/api/v1/collections/{id}",get(collections::get_collection).patch(collections::update).delete(collections::remove))
+        .route("/api/v1/collections/{id}/children",get(collections::children))
+        .route("/api/v1/collections/{id}/notes",get(collections::notes))
+        .route("/api/v1/collections/{id}/move",post(collections::move_collection))
+        .route("/api/v1/collections/{id}/archive",post(collections::archive))
+        .route("/api/v1/collections/{id}/unarchive",post(collections::unarchive))
+        .route("/api/v1/collections/{id}/restore",post(collections::restore))
         .route("/api/v1/users/me",get(profiles::me).patch(profiles::update))
         .route("/api/v1/users/directory",get(profiles::directory))
         .route("/api/v1/teams",get(teams::list).post(teams::create))
