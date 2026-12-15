@@ -750,3 +750,33 @@ async fn organization_duplicate_archive_and_purge() {
     api(&app,"GET",&format!("/api/v1/notes/{copied_id}"),&b,None,StatusCode::OK).await;
     task.abort();pool.close().await;
 }
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; synthetic OIDC"]
+async fn organization_purge_restore_race_and_older_batches() {
+    use notes_service::database::{runtime_pool,schema_ready};
+    assert_eq!(std::env::var("NOTES_TEST_FRESH_DATABASE").as_deref(),Ok("1"));
+    let pool=runtime_pool().unwrap().unwrap();assert!(schema_ready(&pool).await);
+    let (mock,provider,task)=mock().await;let app=router_with_services(Some(pool.clone()),Some(provider));
+    let mut claims=claims(&mock.issuer);claims["sub"]=json!("org-purge-race-owner");let a=signed(&claims,"one","at+jwt",TEST_PRIVATE_1);
+    let root=api(&app,"POST","/api/v1/collections",&a,Some(json!({"name":"Purge race"})),StatusCode::CREATED).await;
+    let rid=root["id"].as_str().unwrap();let path=format!("/api/v1/collections/{rid}");
+    let n=api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":"Older batch","contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"older"},"collectionId":rid})),StatusCode::CREATED).await;
+    let nid=n["id"].as_str().unwrap();let note=format!("/api/v1/notes/{nid}");
+    api(&app,"DELETE",&format!("{note}?expectedVersion=1"),&a,None,StatusCode::NO_CONTENT).await;
+    api(&app,"DELETE",&format!("{path}?expectedVersion=1"),&a,None,StatusCode::NO_CONTENT).await;
+    let purge=format!("/api/v1/trash/{rid}?expectedVersion=2&confirm=true");let restore=format!("{path}/restore");
+    let req=|method:&str,uri:&str,body:Body|Request::builder().method(method).uri(uri).header("authorization",format!("Bearer {a}")).header("content-type","application/json").body(body).unwrap();
+    let (x,y)=tokio::join!(app.clone().oneshot(req("DELETE",&purge,Body::empty())),app.clone().oneshot(req("POST",&restore,Body::from(json!({"expectedVersion":2}).to_string()))));
+    let x=x.unwrap().status();let y=y.unwrap().status();
+    assert!((x==StatusCode::NO_CONTENT&&y==StatusCode::NOT_FOUND)||(x==StatusCode::NOT_FOUND&&y==StatusCode::OK),"purge {x}; restore {y}");
+    let trash=api(&app,"GET","/api/v1/trash",&a,None,StatusCode::OK).await;
+    let contains=trash["items"].as_array().unwrap().iter().any(|v|v["id"]==n["id"]);
+    if x==StatusCode::NO_CONTENT {assert!(!contains);} else {
+        assert!(contains,"restoring the collection must not restore the independently deleted note");
+        api(&app,"DELETE",&format!("{path}?expectedVersion=3"),&a,None,StatusCode::NO_CONTENT).await;
+        api(&app,"DELETE",&format!("/api/v1/trash/{rid}?expectedVersion=4&confirm=true"),&a,None,StatusCode::NO_CONTENT).await;
+    }
+    api(&app,"POST",&format!("{note}/restore"),&a,Some(json!({"expectedVersion":2})),StatusCode::NOT_FOUND).await;
+    task.abort();pool.close().await;
+}
