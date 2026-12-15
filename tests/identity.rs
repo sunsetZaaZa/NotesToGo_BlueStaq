@@ -236,6 +236,13 @@ async fn all_application_routes_require_an_authenticated_actor() {
         ("GET",format!("/api/v1/collections/{id}")),("PATCH",format!("/api/v1/collections/{id}")),("DELETE",format!("/api/v1/collections/{id}")),
         ("GET",format!("/api/v1/collections/{id}/children")),("GET",format!("/api/v1/collections/{id}/notes")),
         ("POST",format!("/api/v1/collections/{id}/move")),("POST",format!("/api/v1/collections/{id}/archive")),("POST",format!("/api/v1/collections/{id}/unarchive")),("POST",format!("/api/v1/collections/{id}/restore")),
+        ("GET",format!("/api/v1/notes/{id}/shares")),("POST",format!("/api/v1/notes/{id}/shares")),
+        ("GET",format!("/api/v1/collections/{id}/shares")),("POST",format!("/api/v1/collections/{id}/shares")),
+        ("GET",format!("/api/v1/shares/{id}")),("PATCH",format!("/api/v1/shares/{id}")),("DELETE",format!("/api/v1/shares/{id}")),
+        ("GET",format!("/api/v1/shares/{id}/recipients")),("POST",format!("/api/v1/shares/{id}/recipients")),
+        ("PATCH",format!("/api/v1/shares/{id}/recipients/{id}")),("DELETE",format!("/api/v1/shares/{id}/recipients/{id}")),
+        ("DELETE",format!("/api/v1/shares/{id}/grants/{id}/leave")),("GET",format!("/api/v1/shares/{id}/history")),
+        ("GET","/api/v1/shared-with-me".into()),("GET","/api/v1/shared-by-me".into()),
         ("GET","/api/v1/users/me".into()),("PATCH","/api/v1/users/me".into()),
         ("GET","/api/v1/users/directory".into()),("GET","/api/v1/teams".into()),("POST","/api/v1/teams".into()),
         ("GET",format!("/api/v1/teams/{id}")),("PATCH",format!("/api/v1/teams/{id}")),("DELETE",format!("/api/v1/teams/{id}")),
@@ -512,5 +519,95 @@ async fn revision_history_restore_and_shared_writer_race() {
     api(&app,"GET",&path,&d,None,StatusCode::NOT_FOUND).await;
     let revisions:Vec<i64>=sqlx::query_scalar("SELECT version FROM public.note_revisions WHERE note_id=$1 ORDER BY version").bind(note).fetch_all(&mut admin).await.unwrap();assert_eq!(revisions,vec![1,2,3,4,5]);
     let search:String=sqlx::query_scalar("SELECT search_text FROM public.notes WHERE resource_id=$1").bind(note).fetch_one(&mut admin).await.unwrap();assert!(search.contains("Original")&&search.contains("task"));
+    task.abort();pool.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL migrated through NOTE-09; synthetic OIDC"]
+async fn sharing_grantor_control_cascade_and_inheritance() {
+    use notes_service::database::{runtime_pool,schema_ready};
+    assert_eq!(std::env::var("NOTES_TEST_FRESH_DATABASE").as_deref(),Ok("1"));
+    let pool=runtime_pool().unwrap().unwrap();assert!(schema_ready(&pool).await);
+    let (mock,provider,task)=mock().await;let app=router_with_services(Some(pool.clone()),Some(provider));
+    let token=|sub:&str|{let mut c=claims(&mock.issuer);c["sub"]=json!(sub);signed(&c,"one","at+jwt",TEST_PRIVATE_1)};
+    let a=token("share-alice");let b=token("share-bob");let c=token("share-charlie");let d=token("share-david");
+    let bob=api(&app,"GET","/api/v1/users/me",&b,None,StatusCode::OK).await["id"].clone();
+    let charlie=api(&app,"GET","/api/v1/users/me",&c,None,StatusCode::OK).await["id"].clone();
+    let david=api(&app,"GET","/api/v1/users/me",&d,None,StatusCode::OK).await["id"].clone();
+    let root=api(&app,"POST","/api/v1/collections",&a,Some(json!({"name":"Share root"})),StatusCode::CREATED).await;
+    let root_id=root["id"].as_str().unwrap();let root_path=format!("/api/v1/collections/{root_id}");
+    let folder=api(&app,"POST","/api/v1/collections",&a,Some(json!({"name":"Nested","parentId":root_id})),StatusCode::CREATED).await;
+    let folder_id=folder["id"].as_str().unwrap();
+    let note=api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":"Note","contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"shared"},"collectionId":folder_id})),StatusCode::CREATED).await;
+    let note_path=format!("/api/v1/notes/{}",note["id"].as_str().unwrap());let note_shares=format!("{note_path}/shares");let root_shares=format!("{root_path}/shares");
+    // Initial grant read/edit only: Bob cannot reshare even though he can edit.
+    let initial=api(&app,"POST",&root_shares,&a,Some(json!({"recipients":[{"userId":bob,"permissions":{"edit":true}}]})),StatusCode::CREATED).await;
+    let share_id=initial["id"].as_str().unwrap();let share_path=format!("/api/v1/shares/{share_id}");let bob_path=format!("{share_path}/recipients/{}",bob.as_str().unwrap());
+    let source=initial["recipients"][0]["grantId"].clone();
+    let incoming=api(&app,"GET","/api/v1/shared-with-me",&b,None,StatusCode::OK).await;
+    assert_eq!(incoming["items"][0]["grantId"],source);assert!(incoming["items"][0].get("recipients").is_none());
+    api(&app,"GET",&share_path,&b,None,StatusCode::NOT_FOUND).await;
+    api(&app,"PATCH",&note_path,&b,Some(json!({"expectedVersion":1,"title":"Bob edited"})),StatusCode::OK).await;
+    let delegated=|permissions:Value|json!({"recipients":[{"userId":charlie,"sourceGrantId":source,"permissions":permissions}]});
+    api(&app,"POST",&note_shares,&b,Some(delegated(json!({}))),StatusCode::FORBIDDEN).await;
+    api(&app,"PATCH",&bob_path,&a,Some(json!({"expectedVersion":1,"permissions":{"edit":true,"share":true}})),StatusCode::OK).await;
+    api(&app,"POST",&note_shares,&b,Some(delegated(json!({"share":true}))),StatusCode::FORBIDDEN).await;
+    api(&app,"POST",&note_shares,&b,Some(delegated(json!({"readHistory":true}))),StatusCode::FORBIDDEN).await;
+    let child=api(&app,"POST",&note_shares,&b,Some(delegated(json!({"edit":true}))),StatusCode::CREATED).await;
+    let child_path=format!("/api/v1/shares/{}",child["id"].as_str().unwrap());let child_grant=child["recipients"][0]["grantId"].clone();
+    let visible=api(&app,"GET",&note_path,&c,None,StatusCode::OK).await;assert!(visible["parentId"].is_null());
+    api(&app,"GET",&child_path,&c,None,StatusCode::NOT_FOUND).await;
+    api(&app,"PATCH",&child_path,&a,Some(json!({"expectedVersion":1,"recipients":[{"userId":david}]})),StatusCode::FORBIDDEN).await;
+    let direct=api(&app,"POST",&note_shares,&a,Some(json!({"recipients":[{"userId":charlie}]})),StatusCode::CREATED).await;
+    let direct_path=format!("/api/v1/shares/{}",direct["id"].as_str().unwrap());
+    // Downgrade edit while retaining share: child remains read-only; upgrades do not restore edit.
+    api(&app,"PATCH",&bob_path,&a,Some(json!({"expectedVersion":2,"permissions":{"share":true}})),StatusCode::OK).await;
+    let reduced=api(&app,"GET",&child_path,&b,None,StatusCode::OK).await;
+    assert_eq!(reduced["version"],2);assert_eq!(reduced["recipients"][0]["permissions"]["edit"],false);
+    api(&app,"PATCH",&note_path,&c,Some(json!({"expectedVersion":2,"title":"Denied"})),StatusCode::FORBIDDEN).await;
+    api(&app,"PATCH",&bob_path,&a,Some(json!({"expectedVersion":3,"permissions":{"share":true,"edit":true,"delegateSharing":true}})),StatusCode::OK).await;
+    let reduced=api(&app,"GET",&child_path,&b,None,StatusCode::OK).await;assert_eq!(reduced["version"],2);assert_eq!(reduced["recipients"][0]["permissions"]["edit"],false);
+    // Delegate across two edges; later remove delegation while retaining share.
+    let child_recipient=format!("{child_path}/recipients/{}",charlie.as_str().unwrap());
+    api(&app,"PATCH",&child_recipient,&b,Some(json!({"expectedVersion":2,"permissions":{"share":true,"edit":true}})),StatusCode::OK).await;
+    let grand=api(&app,"POST",&note_shares,&c,Some(json!({"recipients":[{"userId":david,"sourceGrantId":child_grant}]})),StatusCode::CREATED).await;
+    let grand_path=format!("/api/v1/shares/{}",grand["id"].as_str().unwrap());
+    api(&app,"GET",&note_path,&d,None,StatusCode::OK).await;
+    api(&app,"PATCH",&bob_path,&a,Some(json!({"expectedVersion":4,"permissions":{"share":true,"edit":true}})),StatusCode::OK).await;
+    let grand=api(&app,"GET",&grand_path,&a,None,StatusCode::OK).await;assert_eq!(grand["version"],2);assert_eq!(grand["recipients"],json!([]));
+    api(&app,"GET",&note_path,&d,None,StatusCode::NOT_FOUND).await;
+    // Revoke share authority entirely. Independent direct access survives.
+    api(&app,"PATCH",&bob_path,&a,Some(json!({"expectedVersion":5,"permissions":{"edit":true}})),StatusCode::OK).await;
+    let revoked=api(&app,"GET",&child_path,&a,None,StatusCode::OK).await;assert_eq!(revoked["version"],5);assert_eq!(revoked["recipients"],json!([]));
+    api(&app,"GET",&note_path,&c,None,StatusCode::OK).await;
+    let history=api(&app,"GET",&format!("{child_path}/history"),&a,None,StatusCode::OK).await;
+    assert!(history["items"].as_array().unwrap().iter().any(|x|x["action"]=="share.cascade_revoke"));
+    api(&app,"DELETE",&format!("{direct_path}?expectedVersion=1"),&a,None,StatusCode::NO_CONTENT).await;
+    api(&app,"GET",&note_path,&c,None,StatusCode::NOT_FOUND).await;
+    // Replace recipient set atomically, reject duplicates, stale versions, impersonation.
+    api(&app,"PATCH",&share_path,&a,Some(json!({"expectedVersion":6,"recipients":[{"userId":david},{"userId":david}]})),StatusCode::BAD_REQUEST).await;
+    api(&app,"PATCH",&share_path,&a,Some(json!({"expectedVersion":5,"recipients":[{"userId":david}]})),StatusCode::CONFLICT).await;
+    let replaced=api(&app,"PATCH",&share_path,&a,Some(json!({"expectedVersion":6,"recipients":[{"userId":david}]})),StatusCode::OK).await;
+    assert_eq!(replaced["version"],7);assert_eq!(replaced["recipients"][0]["userId"],david);
+    api(&app,"GET",&note_path,&b,None,StatusCode::NOT_FOUND).await;
+    api(&app,"GET",&note_path,&d,None,StatusCode::OK).await;
+    let added=api(&app,"POST",&format!("{share_path}/recipients"),&a,Some(json!({"expectedVersion":7,"recipients":[{"userId":bob,"permissions":{"share":true}}]})),StatusCode::OK).await;
+    let new_bob=added["recipients"].as_array().unwrap().iter().find(|x|x["userId"]==bob).unwrap();assert_ne!(new_bob["grantId"],source);
+    api(&app,"GET",&note_path,&c,None,StatusCode::NOT_FOUND).await;
+    let child=api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":"New inherited","contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"new"},"collectionId":folder_id,"acceptInheritedAccess":true})),StatusCode::CREATED).await;
+    let child_note=format!("/api/v1/notes/{}",child["id"].as_str().unwrap());api(&app,"GET",&child_note,&b,None,StatusCode::OK).await;
+    api(&app,"GET",&child_note,&d,None,StatusCode::OK).await;
+    let david_grant=added["recipients"].as_array().unwrap().iter().find(|x|x["userId"]==david).unwrap()["grantId"].as_str().unwrap();
+    let leave=format!("{share_path}/grants/{david_grant}/leave?expectedVersion=8");
+    api(&app,"DELETE",&leave,&b,None,StatusCode::NOT_FOUND).await;
+    api(&app,"DELETE",&leave,&d,None,StatusCode::NO_CONTENT).await;
+    api(&app,"GET",&note_path,&d,None,StatusCode::NOT_FOUND).await;
+    // Two concurrent share edits with same version: exactly one commits.
+    let req=|edit:bool|Request::builder().method("PATCH").uri(bob_path.as_str()).header("authorization",format!("Bearer {a}")).header("content-type","application/json").body(Body::from(json!({"expectedVersion":9,"permissions":{"edit":edit,"share":true}}).to_string())).unwrap();
+    let (x,y)=tokio::join!(app.clone().oneshot(req(true)),app.clone().oneshot(req(false)));
+    let mut statuses=[x.unwrap().status().as_u16(),y.unwrap().status().as_u16()];statuses.sort();assert_eq!(statuses,[200,409]);
+    api(&app,"DELETE",&format!("{bob_path}?expectedVersion=10"),&a,None,StatusCode::NO_CONTENT).await;
+    api(&app,"GET",&note_path,&b,None,StatusCode::NOT_FOUND).await;
+    api(&app,"GET",&child_note,&b,None,StatusCode::NOT_FOUND).await;
     task.abort();pool.close().await;
 }
