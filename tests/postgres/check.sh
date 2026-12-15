@@ -6,8 +6,8 @@ migrator=$(cat /run/secrets/notes_migrator_password)
 identity=$(cat /run/secrets/rauthy_db_password)
 run() { local password=$1 user=$2 db=$3; shift 3; PGPASSWORD="$password" psql -X -q -v ON_ERROR_STOP=1 -h postgres -U "$user" -d "$db" "$@"; }
 run "$migrator" notes_migrator notes_service -f /tests/constraints.sql
-# NOTE-05 grants filtered reads only; privileged identity columns remain restricted.
-[[ $(run "$runtime" notes_runtime notes_service -Atc 'SELECT count(*) FROM public._sqlx_migrations WHERE success') == 11 ]]
+# NOTE-06 grants filtered reads and narrowly scoped collection functions only; raw DML denied.
+[[ $(run "$runtime" notes_runtime notes_service -Atc 'SELECT count(*) FROM public._sqlx_migrations WHERE success') == 14 ]]
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT NOT has_schema_privilege(current_user,'public','CREATE') AND NOT has_database_privilege(current_user,current_database(),'TEMP') AND has_table_privilege(current_user,'public.users','SELECT') AND NOT has_column_privilege(current_user,'public.users','enabled','UPDATE') AND NOT has_column_privilege(current_user,'public.users','subject','UPDATE') AND NOT has_table_privilege(current_user,'public.audit_events','SELECT,UPDATE,DELETE,TRUNCATE') AND NOT has_table_privilege(current_user,'public.resources','INSERT,UPDATE,DELETE,TRUNCATE')") == t ]]
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT NOT has_function_privilege(current_user,'public.valid_note_content(text,jsonb)','EXECUTE')") == t ]]
 expect_denied() { if run "$@" >/dev/null 2>&1; then echo 'Unexpected database access' >&2; exit 1; fi; }
@@ -26,6 +26,12 @@ run "$identity" rauthy_service rauthy -c 'SELECT 1'
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT NOT has_column_privilege(current_user,'public.resources','parent_collection_id','SELECT') AND NOT has_function_privilege(current_user,'public.acl_grant_mask(uuid,uuid,uuid,uuid)','EXECUTE')") == t ]]
 expect_denied "$runtime" notes_runtime notes_service -c 'SELECT parent_collection_id FROM public.resources'
 expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.acl_grant_mask(NULL,NULL,NULL,NULL)'
+expect_denied "$runtime" notes_runtime notes_service -c 'UPDATE public.collections SET name=name WHERE false'
+expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.collection_subtree(NULL)'
+expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.collection_snapshot_notes(NULL,NULL)'
+expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.collection_revoke_grants(NULL,true,NULL)'
+expect_denied "$runtime" notes_runtime notes_service -c "SELECT public.collection_create('no actor','',NULL,false,gen_random_uuid())"
+[[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT has_function_privilege(current_user,'public.collection_create(text,text,uuid,boolean,uuid)','EXECUTE') AND NOT has_table_privilege(current_user,'public.collections','INSERT,UPDATE,DELETE,TRUNCATE')") == t ]]
 bootstrap=$(cat /run/secrets/postgres_bootstrap_password)
 run "$bootstrap" postgres notes_service -f /tests/authorization.sql
 echo 'PASS: PostgreSQL constraints, runtime restrictions and identity database isolation'
