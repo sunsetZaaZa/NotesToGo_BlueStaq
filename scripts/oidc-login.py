@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Development-only authorization-code + S256 PKCE browser helper (Python stdlib)."""
+"""Authorization-code + S256 PKCE browser helper (Python stdlib)."""
 import argparse
 import base64
 import hashlib
@@ -24,7 +24,15 @@ def b64(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--issuer", default=ISSUER, help="Canonical HTTPS Rauthy /auth/v1/ URL (development default is loopback)")
     args = parser.parse_args()
+    issuer = args.issuer
+    try:
+        u = urllib.parse.urlsplit(issuer)
+        if issuer != ISSUER and (u.scheme != "https" or not u.hostname or u.username is not None or u.password is not None or u.query or u.fragment or u.path != "/auth/v1/" or u.port not in (None,443) or any(c.isspace() or ord(c) < 32 for c in issuer) or u.netloc != u.hostname):
+            raise ValueError("invalid HTTPS issuer")
+    except ValueError:
+        parser.error("Use canonical HTTPS issuer ending /auth/v1/ or the development default")
     # No proxy or redirected requests, including the token exchange.
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -37,11 +45,11 @@ def main():
             return json.loads(response.read(262145))
 
     try:
-        doc = fetch(ISSUER + ".well-known/openid-configuration")
-        if doc["issuer"] != ISSUER:
+        doc = fetch(issuer + ".well-known/openid-configuration")
+        if doc["issuer"] != issuer:
             raise ValueError("issuer mismatch")
         for name in ("authorization_endpoint", "token_endpoint"):
-            if doc[name] != ISSUER + "oidc/" + ("authorize" if name == "authorization_endpoint" else "token"):
+            if doc[name] != issuer + "oidc/" + ("authorize" if name == "authorization_endpoint" else "token"):
                 raise ValueError("unexpected endpoint")
         verifier = b64(secrets.token_bytes(48))
         state = secrets.token_urlsafe(32)
