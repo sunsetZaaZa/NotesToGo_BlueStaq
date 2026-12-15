@@ -17,14 +17,27 @@ def load(name):
     spec=importlib.util.spec_from_file_location(name,ROOT/'scripts'/f'{name}.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
 G=load('generate-api-clients'); API=load('api-example')
 
+def route_inventory(text):
+    # These router registrations use literal paths and handler identifiers; isolate
+    # each complete argument expression rather than assuming one source line.
+    actual=set()
+    for match in re.finditer(r'\.route\s*\(\s*"([^"\n]+)"\s*,',text):
+        start=match.end(); depth=1; end=start
+        while end<len(text) and depth:
+            if text[end]=='(':depth+=1
+            elif text[end]==')':depth-=1
+            end+=1
+        if depth:raise ValueError('Unbalanced route registration')
+        for method in re.findall(r'\b(get|post|put|patch|delete|head)\s*\(',text[start:end-1]):
+            actual.add((match[1],method))
+            if method=='get':actual.add((match[1],'head'))
+    return actual
+
 class Contracts(unittest.TestCase):
     def test_route_inventory(self):
         actual=set()
         for name in ['src/lib.rs','src/accounts/mod.rs','src/api_docs.rs']:
-            for path,rest in re.findall(r'\.route\("([^"]+)",\s*([^\n]+)',(ROOT/name).read_text()):
-                for m in re.findall(r'\b(get|post|put|patch|delete|head)\(',rest):
-                    actual.add((path,m))
-                    if m=='get':actual.add((path,'head'))
+            actual.update(route_inventory((ROOT/name).read_text()))
         declared={(p,m) for p,v in G.SPEC['paths'].items() for m in v}
         self.assertEqual(actual,declared)
         self.assertEqual(len(declared),127)
@@ -35,6 +48,9 @@ class Contracts(unittest.TestCase):
                 self.assertEqual(set(re.findall(r'\{(\w+)\}',p)),{a['name'] for a in o.get('parameters',[]) if a['in']=='path' and a.get('required')})
                 for code,response in o['responses'].items():
                     if m=='head' or code=='204':self.assertNotIn('content',response)
+    def test_multiline_route_inventory(self):
+        text='Router::new().route(\n "/a",\n get(a).post(b).layer(Limit::max(10)),\n).route("/b", delete(c))'
+        self.assertEqual(route_inventory(text),{('/a','get'),('/a','head'),('/a','post'),('/b','delete')})
     def test_generated_artifacts(self):
         for p,content in G.outputs().items():self.assertEqual((ROOT/p).read_bytes(),content.encode('utf-8'),p)
         manifest=API.OPS;self.assertEqual(len(manifest),127)

@@ -62,3 +62,5 @@ expect_denied "$runtime" notes_runtime notes_service -c 'SELECT * FROM public.at
 expect_denied "$runtime" notes_runtime notes_service -c 'DELETE FROM public.revision_attachments WHERE false'
 expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.attachment_enqueue(NULL)'
 expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.attachment_preflight(NULL,1)'
+
+run "$migrator" notes_migrator notes_service -f /tests/security-audit.sql
