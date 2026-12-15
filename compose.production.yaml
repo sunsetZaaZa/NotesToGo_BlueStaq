@@ -161,7 +161,6 @@ services:
     environment:
       NOTES_API_HOST: ${NOTES_API_HOST:?required}
       NOTES_IDENTITY_HOST: ${NOTES_IDENTITY_HOST:?required}
-      NOTES_ACME_EMAIL: ${NOTES_ACME_EMAIL:?required}
     ports:
     - 80:80
     - 443:443

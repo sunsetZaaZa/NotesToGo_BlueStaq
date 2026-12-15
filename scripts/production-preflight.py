@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-KEYS = {'NOTES_API_HOST','NOTES_IDENTITY_HOST','NOTES_ACME_EMAIL','NOTES_ADMIN_EMAIL'}
+KEYS = {'NOTES_API_HOST','NOTES_IDENTITY_HOST','NOTES_ADMIN_EMAIL'}
 SECRETS = ('postgres_bootstrap_password','notes_runtime_password','notes_migrator_password',
            'rauthy_db_password','rauthy_raft_secret','rauthy_api_secret','rauthy_encryption_key')
 
@@ -27,10 +27,6 @@ def hostname(value):
             and not any(value == x or value.endswith('.'+x) for x in ('example.com','example.net','example.org')))
 
 
-def email(value):
-    return bool(re.fullmatch(r'[A-Za-z0-9._%+-]+@[a-z0-9.-]+', value)) and hostname(value.rsplit('@',1)[1])
-
-
 def parse_env(path):
     require(path.is_file() and not path.is_symlink(), 'Missing regular production environment file')
     require(path.stat().st_size <= 16384, 'Environment file too large')
@@ -46,7 +42,6 @@ def parse_env(path):
     for key in ('NOTES_API_HOST','NOTES_IDENTITY_HOST'):
         require(hostname(values[key]), 'Invalid or placeholder hostname: '+key)
     require(values['NOTES_API_HOST'] != values['NOTES_IDENTITY_HOST'], 'API and identity require distinct hostnames')
-    require(email(values['NOTES_ACME_EMAIL']), 'Invalid or placeholder ACME contact')
     require(bool(re.fullmatch(r'[A-Za-z0-9._%+-]+@notes\.invalid', values['NOTES_ADMIN_EMAIL'])), 'Use a reserved @notes.invalid admin login identifier')
     return values
 

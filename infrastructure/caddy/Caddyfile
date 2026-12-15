@@ -1,5 +1,4 @@
 {
-    email {$NOTES_ACME_EMAIL}
     admin off
     servers {
         timeouts {

@@ -48,7 +48,7 @@ def start(project, production=False, no_docs=False, wait=300):
     if not production and (ROOT/'.env.production').exists():
         raise ValueError('Use a separate development checkout')
     if production and not (ROOT/'.env.production').is_file():
-        raise ValueError('Fill .env.production with DNS/ACME settings first')
+        raise ValueError('Fill .env.production with DNS and admin login settings first')
     if not 30 <= wait <= 1800:
         raise ValueError('Wait timeout must be 30–1800 seconds')
     run(['docker','compose','version'])

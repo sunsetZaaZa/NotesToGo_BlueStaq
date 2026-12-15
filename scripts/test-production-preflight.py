@@ -9,7 +9,7 @@ import unittest
 
 spec=importlib.util.spec_from_file_location('preflight',Path(__file__).with_name('production-preflight.py'))
 p=importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
-VALUES=dict(NOTES_API_HOST='notes.test-ops.net',NOTES_IDENTITY_HOST='id.test-ops.net',NOTES_ACME_EMAIL='ops@test-ops.net',NOTES_ADMIN_EMAIL='operator@notes.invalid')
+VALUES=dict(NOTES_API_HOST='notes.test-ops.net',NOTES_IDENTITY_HOST='id.test-ops.net',NOTES_ADMIN_EMAIL='operator@notes.invalid')
 
 class ProductionTests(unittest.TestCase):
     def setUp(self):
