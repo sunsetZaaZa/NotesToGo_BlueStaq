@@ -1,0 +1,234 @@
+# Unqualified production deployment candidate. Use a separate project and fresh secrets.
+services:
+  api:
+    build: .
+    environment:
+      NOTES_ENV: production
+      NOTES_DOCS_ENABLED: 'false'
+      NOTES_BIND: 0.0.0.0:8080
+      NOTES_ALLOW_NON_LOOPBACK: 'true'
+      NOTES_DATABASE_URL_FILE: /db-secret/url
+      NOTES_STORAGE_ROOT: /var/lib/notes/attachments
+      NOTES_OIDC_ISSUER: https://${NOTES_IDENTITY_HOST:?set identity hostname}/auth/v1/
+      NOTES_OIDC_AUDIENCE: notes-cli
+      NOTES_OIDC_CLIENT: notes-cli
+      NOTES_OIDC_SCOPE: openid
+    volumes:
+    - runtime_secret:/db-secret:ro
+    - attachment_data:/var/lib/notes/attachments
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+    - api_edge
+    - private
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    init: true
+    stop_grace_period: 150s
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - curl
+      - --fail
+      - --silent
+      - --max-time
+      - '2'
+      - http://127.0.0.1:8080/health/live
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  rauthy-config:
+    image: postgres:17.12-bookworm
+    user: 0:0
+    entrypoint:
+    - /bin/bash
+    - /bootstrap/configure-production.sh
+    network_mode: none
+    secrets:
+    - rauthy_db_password
+    - rauthy_raft_secret
+    - rauthy_api_secret
+    - rauthy_encryption_key
+    - rauthy_smtp_password
+    volumes:
+    - ./infrastructure/rauthy:/bootstrap:ro
+    - rauthy_config:/config
+    - rauthy_data:/data
+    restart: 'no'
+    environment:
+      NOTES_IDENTITY_HOST: ${NOTES_IDENTITY_HOST:?required}
+      NOTES_ADMIN_EMAIL: ${NOTES_ADMIN_EMAIL:?required}
+      NOTES_SMTP_HOST: ${NOTES_SMTP_HOST:?required}
+      NOTES_SMTP_PORT: ${NOTES_SMTP_PORT:?required}
+      NOTES_SMTP_USER: ${NOTES_SMTP_USER:?required}
+      NOTES_SMTP_FROM: ${NOTES_SMTP_FROM:?required}
+      NOTES_SMTP_TLS_MODE: ${NOTES_SMTP_TLS_MODE:?required}
+  rauthy:
+    image: ghcr.io/sebadob/rauthy:0.38.3
+    command:
+    - serve
+    - -c
+    - /config/config.toml
+    user: 10001:10001
+    volumes:
+    - rauthy_config:/config:ro
+    - rauthy_data:/app/data
+    - ./infrastructure/rauthy/bootstrap-production:/app/bootstrap:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+      rauthy-config:
+        condition: service_completed_successfully
+    networks:
+    - identity_edge
+    - private
+    - smtp_egress
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    restart: unless-stopped
+    stop_grace_period: 60s
+  postgres:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_bootstrap_password
+      POSTGRES_DB: postgres
+    secrets:
+    - postgres_bootstrap_password
+    volumes:
+    - postgres_data:/var/lib/postgresql/data
+    networks:
+    - private
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - pg_isready
+      - -h
+      - 127.0.0.1
+      - -U
+      - postgres
+      - -d
+      - postgres
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    stop_grace_period: 90s
+  db-bootstrap:
+    image: postgres:17.12-bookworm
+    user: 0:0
+    entrypoint:
+    - /bin/bash
+    - /bootstrap/bootstrap.sh
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+    - private
+    secrets:
+    - postgres_bootstrap_password
+    - notes_runtime_password
+    - notes_migrator_password
+    - rauthy_db_password
+    volumes:
+    - ./infrastructure/postgres:/bootstrap:ro
+    - ./tests/postgres:/tests:ro
+    - runtime_secret:/runtime-secret
+    - migrator_secret:/migrator-secret
+    restart: 'no'
+  migrate:
+    build: .
+    command:
+    - --migrate
+    environment:
+      NOTES_ENV: production
+      NOTES_MIGRATION_DATABASE_URL_FILE: /db-secret/url
+    volumes:
+    - migrator_secret:/db-secret:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+    networks:
+    - private
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    restart: 'no'
+  caddy:
+    image: caddy:2.11.9-alpine
+    environment:
+      NOTES_API_HOST: ${NOTES_API_HOST:?required}
+      NOTES_IDENTITY_HOST: ${NOTES_IDENTITY_HOST:?required}
+      NOTES_ACME_EMAIL: ${NOTES_ACME_EMAIL:?required}
+    ports:
+    - 80:80
+    - 443:443
+    volumes:
+    - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    - caddy_data:/data
+    - caddy_config:/config
+    networks:
+      public: {}
+      api_edge:
+        aliases:
+        - ${NOTES_IDENTITY_HOST:?required}
+      identity_edge:
+        ipv4_address: 172.30.219.2
+    restart: unless-stopped
+    cap_drop:
+    - ALL
+    cap_add:
+    - NET_BIND_SERVICE
+    security_opt:
+    - no-new-privileges:true
+    read_only: true
+    tmpfs:
+    - /tmp
+    stop_grace_period: 150s
+networks:
+  public: {}
+  api_edge:
+    internal: true
+  private:
+    internal: true
+  identity_edge:
+    internal: true
+    ipam:
+      config:
+      - subnet: 172.30.219.0/28
+  smtp_egress: {}
+volumes:
+  attachment_data: null
+  postgres_data: null
+  runtime_secret: null
+  migrator_secret: null
+  rauthy_config: null
+  rauthy_data: null
+  caddy_data: null
+  caddy_config: null
+secrets:
+  postgres_bootstrap_password:
+    file: ./secrets/postgres_bootstrap_password
+  notes_runtime_password:
+    file: ./secrets/notes_runtime_password
+  notes_migrator_password:
+    file: ./secrets/notes_migrator_password
+  rauthy_db_password:
+    file: ./secrets/rauthy_db_password
+  rauthy_raft_secret:
+    file: ./secrets/rauthy_raft_secret
+  rauthy_api_secret:
+    file: ./secrets/rauthy_api_secret
+  rauthy_encryption_key:
+    file: ./secrets/rauthy_encryption_key
+  rauthy_smtp_password:
+    file: ./secrets/rauthy_smtp_password
