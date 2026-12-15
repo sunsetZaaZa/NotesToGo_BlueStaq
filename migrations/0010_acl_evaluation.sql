@@ -1,7 +1,7 @@
 -- Private ACL evaluator. The migration owner is the trusted policy reader;
 -- no runtime caller can supply an actor ID or execute the private helpers.
 CREATE FUNCTION public.acl_active_path(target uuid) RETURNS uuid[]
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE cursor_id uuid := target; path uuid[] := ARRAY[]::uuid[]; r record;
 BEGIN
     WHILE cursor_id IS NOT NULL LOOP
@@ -21,7 +21,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION public.acl_actor() RETURNS uuid
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE actor uuid;
 BEGIN
     BEGIN
@@ -36,7 +36,7 @@ END $$;
 -- Any invalid edge fails closed. NOTE-09 must materialize revocation/downgrade
 -- before updating a source or moving its scope; no share mutations are granted yet.
 CREATE FUNCTION public.acl_grant_mask(grant_key uuid, principal uuid, target uuid, forbidden_recipient uuid DEFAULT NULL) RETURNS integer
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     cursor_id uuid := grant_key;
     expected_recipient uuid := principal;
@@ -89,7 +89,7 @@ END $$;
 
 -- Public-to-runtime decision, bounded to the current transaction's actor.
 CREATE FUNCTION public.acl_mask(target uuid) RETURNS integer
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE actor uuid := public.acl_actor(); path uuid[]; r record; edge record; mask integer := 0; applicable integer;
 BEGIN
     IF actor IS NULL THEN RETURN 0; END IF;
@@ -110,7 +110,7 @@ END $$;
 -- A prospective share needs one named source; ordinary effective rights cannot
 -- manufacture authority. The prospective recipient must not repeat in the chain.
 CREATE FUNCTION public.acl_can_delegate(target uuid, source_grant uuid, recipient uuid, requested integer) RETURNS boolean
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE actor uuid := public.acl_actor(); r record; ceiling integer; applicable integer; depth integer;
 BEGIN
     IF actor IS NULL OR recipient IS NULL OR requested IS NULL OR requested < 1 OR requested > 1023 OR
@@ -136,7 +136,7 @@ BEGIN
 END $$;
 
 CREATE FUNCTION public.acl_visible_parent(target uuid) RETURNS uuid
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE parent_id uuid;
 BEGIN
     IF (public.acl_mask(target) & 1)=0 THEN RETURN NULL; END IF;
