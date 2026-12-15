@@ -82,6 +82,13 @@ mod tests {
     }
 
     #[test]
+    fn documentation_requires_explicit_opt_in() {
+        assert!(!config(&[("NOTES_ENV", "development")]).unwrap().docs_enabled);
+        assert!(config(&[("NOTES_ENV", "development"), ("NOTES_DOCS_ENABLED", "true")]).unwrap().docs_enabled);
+        assert!(config(&[("NOTES_ENV", "development"), ("NOTES_DOCS_ENABLED", "yes")]).is_err());
+    }
+
+    #[test]
     fn rejects_bad_bind_and_unsafe_default() {
         for bind in ["not-an-address", "127.0.0.1:0", "0.0.0.0:8080", "[::]:8080"] {
             assert!(config(&[("NOTES_ENV", "development"), ("NOTES_BIND", bind)]).is_err());
