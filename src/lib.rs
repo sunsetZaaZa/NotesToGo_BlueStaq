@@ -1,8 +1,9 @@
 pub mod config;
+pub mod database;
 
 use axum::{
     Extension, Json, Router,
-    extract::Request,
+    extract::{Request, State},
     http::{HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -51,15 +52,14 @@ async fn live() -> Json<LiveResponse> {
     Json(LiveResponse { status: "live" })
 }
 
-// The foundation cannot process application traffic: DB/schema and OIDC are absent.
-// NOTE-02/03 replace this provisional check with actual dependency probes.
-async fn ready(Extension(id): Extension<RequestId>) -> Response {
-    error(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "NOT_READY",
-        "Required application dependencies are not initialized.",
-        id,
-    )
+// Overall readiness stays closed until OIDC is configured in NOTE-03.
+async fn ready(State(pool): State<Option<sqlx::PgPool>>, Extension(id): Extension<RequestId>) -> Response {
+    if let Some(pool) = pool {
+        if database::schema_ready(&pool).await {
+            return error(StatusCode::SERVICE_UNAVAILABLE, "NOT_READY", "Identity provider is not initialized.", id);
+        }
+    }
+    error(StatusCode::SERVICE_UNAVAILABLE, "DATABASE_NOT_READY", "Database or required schema is unavailable.", id)
 }
 
 async fn not_found(Extension(id): Extension<RequestId>) -> Response {
@@ -97,10 +97,15 @@ async fn request_context(mut request: Request, next: Next) -> Response {
 }
 
 pub fn router() -> Router {
+    router_with_database(None)
+}
+
+pub fn router_with_database(pool: Option<sqlx::PgPool>) -> Router {
     Router::new()
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
         .fallback(not_found)
         .method_not_allowed_fallback(method_not_allowed)
         .layer(middleware::from_fn(request_context))
+        .with_state(pool)
 }

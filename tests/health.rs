@@ -28,7 +28,7 @@ async fn liveness_and_unique_ids() {
 async fn readiness_fails_closed() {
     let (status, id, body) = request("GET", "/health/ready").await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(body["error"]["code"], "NOT_READY");
+    assert_eq!(body["error"]["code"], "DATABASE_NOT_READY");
     assert_eq!(body["error"]["requestId"], id);
 }
 

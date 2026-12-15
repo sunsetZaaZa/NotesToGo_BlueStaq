@@ -32,6 +32,8 @@ def main():
     env = dict(os.environ, NOTES_ENV="production", NOTES_BIND="127.0.0.1:8080", NOTES_ALLOW_NON_LOOPBACK="false")
     rejected = subprocess.run([str(BINARY)], env=env, capture_output=True, timeout=5)
     assert rejected.returncode != 0, "production mode should fail at NOTE-01"
+    for key in ("NOTES_DATABASE_URL", "NOTES_DATABASE_URL_FILE", "NOTES_DB_MAX_CONNECTIONS"):
+        env.pop(key, None)
     env["NOTES_ENV"] = "development"
     env["NOTES_BIND"] = "0.0.0.0:8080"
     rejected = subprocess.run([str(BINARY)], env=env, capture_output=True, timeout=5)
@@ -55,7 +57,7 @@ def main():
             raise RuntimeError("server did not become live")
         assert status == 200 and body == {"status": "live"}
         status, ready_id, body = get(base + "/health/ready")
-        assert status == 503 and body["error"]["code"] == "NOT_READY"
+        assert status == 503 and body["error"]["code"] == "DATABASE_NOT_READY"
         assert body["error"]["requestId"] == ready_id and ready_id != identifier
         status, _, body = get(base + "/api/v1/notes")
         assert status == 404 and body["error"]["code"] == "NOT_FOUND"

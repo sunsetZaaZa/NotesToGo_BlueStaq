@@ -1,4 +1,4 @@
-use notes_service::{config::Config, router};
+use notes_service::{config::Config, database, router_with_database};
 use std::{io, process::ExitCode};
 
 #[tokio::main]
@@ -14,7 +14,19 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    if run(config).await.is_err() {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 1 && args[0] == "--migrate" {
+        return match database::migrate_from_env().await {
+            Ok(()) => { tracing::info!("database migrations complete"); ExitCode::SUCCESS }
+            Err(error) => { tracing::error!(%error, "database migration failed"); ExitCode::FAILURE }
+        };
+    }
+    if !args.is_empty() { tracing::error!("unsupported command arguments"); return ExitCode::FAILURE; }
+    let pool = match database::runtime_pool() {
+        Ok(pool) => pool,
+        Err(error) => { tracing::error!(%error, "invalid database configuration"); return ExitCode::FAILURE; }
+    };
+    if run(config, pool).await.is_err() {
         // Avoid including configuration values or arbitrary OS error strings in logs.
         tracing::error!("server startup or execution failed");
         return ExitCode::FAILURE;
@@ -22,7 +34,7 @@ async fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-async fn run(config: Config) -> io::Result<()> {
+async fn run(config: Config, pool: Option<sqlx::PgPool>) -> io::Result<()> {
     let listener = tokio::net::TcpListener::bind(config.bind).await?;
     // Register signal handlers before serving. If registration fails, fail startup.
     #[cfg(unix)]
@@ -34,7 +46,7 @@ async fn run(config: Config) -> io::Result<()> {
     #[cfg(windows)]
     let mut terminate = tokio::signal::windows::ctrl_break()?;
     tracing::info!(bind = %listener.local_addr()?, "development health server listening");
-    axum::serve(listener, router())
+    axum::serve(listener, router_with_database(pool))
         .with_graceful_shutdown(async move {
             tokio::select! {
                 _ = interrupt.recv() => {},
