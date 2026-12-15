@@ -1,6 +1,6 @@
 # Notes Service | Consolidated Implementation PR Plan
 
-**Status:** planned, no implementation started · **Revision:** 1.0 · **Date:** 2026-12-14
+**Status:** NOTE-01 implementation candidate; qualification blocked · **Revision:** 1.1 · **Date:** 2026-12-14
 
 Companion: [Technical design](DESIGN.md). D01–D07 are agreed requirements; D08–D17 are proposed defaults. The roadmap assumes these defaults unless changed before the relevant PR. All 15 PRs are consolidated implementation targets, not placeholders for dozens of micro-PRs. Each produces working changes, tests, documentation and genuine Git commits; never mark a PR complete based on static inspection alone if a required runtime test was not performed.
 
@@ -33,7 +33,7 @@ Companion: [Technical design](DESIGN.md). D01–D07 are agreed requirements; D08
 | NOTE-14 | Integration/security/backup | 01–13 | Qualified primary runtime candidate |
 | NOTE-15 | Release, platform verification, README | 14 | Final runnable release when all gates met |
 
-Foundation 01–05; usable notes 06–08; collaboration 09; completion 10–13; qualification 14–15. No implementation PR started at design baseline. NOTE-01 can proceed after design review; decisions concerning team ownership, storage and history must be locked before affected schemas/permission implementation (D08–D17).
+Foundation 01–05; usable notes 06–08; collaboration 09; completion 10–13; qualification 14–15. NOTE-01 candidate is on its feature branch; see [implementation report](implementation/NOTE-01.md). No completion tag until the gate passes; decisions concerning team ownership, storage and history must be locked before affected schemas/permission implementation (D08–D17).
 
 ## 3. Detailed implementation work and exit criteria
 
@@ -147,4 +147,4 @@ Artifacts and SHA-256:
 Next numbered PR:
 ```
 
-Initial state: all 15 implementation PRs NOT STARTED. Design baseline is not NOTE-01. Planned scope is fixed to the agreed objectives plus explicitly proposed defaults; amend decisions before implementation where necessary. Evidence-gathering may continue for a blocked PR without inventing new numbered PRs. User can supply real Windows/macOS/Ubuntu or cloud VM results using documented commands when those environments are unavailable to the implementer.
+Current state: NOTE-01 BLOCKED (source candidate prepared, runtime gates pending); NOTE-02–15 NOT STARTED. Design baseline is not NOTE-01. Planned scope is fixed to the agreed objectives plus explicitly proposed defaults; amend decisions before implementation where necessary. Evidence-gathering may continue for a blocked PR without inventing new numbered PRs. User can supply real Windows/macOS/Ubuntu or cloud VM results using documented commands when those environments are unavailable to the implementer.
