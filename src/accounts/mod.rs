@@ -59,6 +59,7 @@ impl<'a> Session<'a> {
         let (user,enabled): (Uuid,bool) = sqlx::query_as("SELECT id,enabled FROM public.users WHERE issuer=$1 AND subject=$2")
             .bind(&actor.issuer).bind(&actor.subject).fetch_one(&mut *tx).await?;
         if !enabled { return Err(DENIED); }
+        crate::database::bind_actor(&mut tx,user).await?;
         let mut session=Self{tx,user,id,email:actor.verified_email.clone()};
         if inserted.is_some() { session.audit("user.provision",user,json!({})).await?; }
         Ok(session)

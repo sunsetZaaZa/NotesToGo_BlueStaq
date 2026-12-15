@@ -1,4 +1,4 @@
-//! PostgreSQL connection, migration and transaction primitives. No resource access yet.
+//! PostgreSQL connection, migration and transaction primitives. Resource ACL transactions share the same global lock.
 use sqlx::{
     ConnectOptions, Connection, PgConnection, PgPool, Postgres, Transaction,
     migrate::Migrator,
@@ -114,5 +114,15 @@ pub async fn begin_acl(pool: &PgPool, write: bool) -> Result<Transaction<'_, Pos
     sqlx::query("SET LOCAL lock_timeout = '2s'").execute(&mut *tx).await?;
     let query = if write { "SELECT pg_advisory_xact_lock($1)" } else { "SELECT pg_advisory_xact_lock_shared($1)" };
     sqlx::query(query).bind(LOCK_KEY).execute(&mut *tx).await?;
+    // Blank context even for a reused connection; local scope is undone at end.
+    sqlx::query("SELECT set_config('notes.actor_id', '', true)").execute(&mut *tx).await?;
     Ok(tx)
+}
+
+/// Bind the actor only after validated identity provisioning/lookup, on this transaction.
+/// No request parameter is allowed to provide this value.
+pub(crate) async fn bind_actor(tx: &mut Transaction<'_, Postgres>, user: uuid::Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT set_config('notes.actor_id', $1, true)")
+        .bind(user.to_string()).execute(&mut **tx).await?;
+    Ok(())
 }
