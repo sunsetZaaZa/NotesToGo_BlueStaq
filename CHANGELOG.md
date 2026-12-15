@@ -1,5 +1,11 @@
 # Changelog
 
+## NOTE-11 candidate (unqualified)
+
+- Add current-ACL PostgreSQL full-text search for all note formats and collection names; reuse GIN note vector and add collection expression index.
+- Add tag, favorite, pin and archive filtering; name, updated, UUID and relevance sorting; actor/filter-scoped cursors while retaining existing UUID list pagination.
+- Add regression tests and a rollback-only EXPLAIN fixture. Retain 128 KiB derived text prefix; runtime and performance qualification remain pending.
+
 ## NOTE-10 candidate (unqualified)
 
 - Add same-owner tag management, scoped assignment, private favorites/pins and filtered lists.

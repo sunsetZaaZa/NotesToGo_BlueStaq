@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-10 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
+**NOTE-11 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -27,6 +27,8 @@ Add personal project notes here.
 - [NOTE-06 report](docs/implementation/NOTE-06.md)
 - [NOTE-07 report](docs/implementation/NOTE-07.md)
 - [NOTE-08 report](docs/implementation/NOTE-08.md)
+- [NOTE-11 report](docs/implementation/NOTE-11.md)
+- [Search and pagination API](docs/SEARCH.md)
 - [NOTE-10 report](docs/implementation/NOTE-10.md)
 - [Organization and resource lifecycle API](docs/ORGANIZATION.md)
 - [NOTE-09 report](docs/implementation/NOTE-09.md)
@@ -66,7 +68,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-10-organization Notes_Service_NOTE-10.bundle notes-service
+git clone -b feature/NOTE-11-search Notes_Service_NOTE-11.bundle notes-service
 cd notes-service
 ```
 
@@ -128,7 +130,7 @@ Stop with `docker compose down` (named DB volume retained). **Do not run `docker
 
 | Name | Default | Meaning |
 |---|---|---|
-| `NOTES_ENV` | none | Must be `development` at NOTE-10; otherwise startup fails |
+| `NOTES_ENV` | none | Must be `development` at NOTE-11; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
@@ -319,7 +321,7 @@ Archive and unarchive collections and restore deleted collections/notes using th
 ### Organization semantics and safety
 
 - Tags are case-normalized with PostgreSQL `lower(btrim(label))` using the database collation, not universal Unicode case folding. Tag ownership is immutable. An editor can use a same-owner tag only if already visible on a readable note; arbitrary tag UUID guesses cannot reveal the private tag directory. The owner alone creates/renames/deletes tags. Assignment/removal changes the note version and writes a content snapshot; history restoration does not restore tags. Label rename changes tag metadata without rewriting note history. Tag deletion removes links and versions all affected notes (including trash). No assignment change means no new version.
-- Favorites and pins are independent per-user flags, not sharing grants. PUT and DELETE are idempotent settings, with no note version change. Listings filter current ACL and effective archive state; trash or revoked access hides entries. Unsetting both flags removes the preference row; purge removes all preferences. A later independent legitimate access grant may reveal an old preference. No private names are included for inaccessible resources. NOTE-11 adds integrated list/search filters.
+- Favorites and pins are independent per-user flags, not sharing grants. PUT and DELETE are idempotent settings, with no note version change. Listings filter current ACL and effective archive state; trash or revoked access hides entries. Unsetting both flags removes the preference row; purge removes all preferences. A later independent legitimate access grant may reveal an old preference. No private names are included for inaccessible resources. Integrated list/search filters are available; see SEARCH.md.
 - Archive hides normal listings, not direct read access; a collection's archive state applies to descendants. Trash hides the content from all normal access. Restore is owner-only with valid parent and exposure revalidation; earlier deletion batches remain trashed. Note archive/unarchive snapshots maintain revision integrity.
 - Duplication requires read+duplicate on every included live resource, rejects attachment-bearing notes until NOTE-12, and is atomic under the shared ACL lock. The new tree belongs to the caller, starts at version 1, preserves current title/content/description and own archive flags, and excludes deleted subtrees, tags, favorites, pins, prior revisions and source shares. Existing internal links are content, not rewritten or permissions. Root source version is checked; the entire subtree is read consistently during the transaction, not pinned to an earlier client-side descendant snapshot. Maximum 10,000 resources and existing depth limits. Destination must belong to caller and be active/unarchived. A non-owner cannot duplicate directly into a shared destination; an owner must explicitly confirm inherited exposure. Granting duplicate authorizes a separate caller-owned copy that can later be shared by that copy's owner; it does not grant resharing of the original. Do not enable duplicate if that distribution is unwanted.
 - Purge is irreversible within the service. It requires current version, explicit `confirm=true`, owner and a wholly deleted subtree; it permanently deletes every descendant, including older deletion batches, unlike restore. Remove only the intended subtree; select a child if a smaller purge is wanted. Independent surviving grants are unaffected; dependent revoked lineage edges are removed with audit events to avoid dangling foreign keys. Audit IDs and metadata survive purge; backups may still contain content. No scheduled purge. Attachment-bearing resources are rejected until durable storage cleanup is implemented; no orphaned files are created.
@@ -388,8 +390,19 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-10 extends the NOTE-09 candidate branch. None of `note-01` through `note-10` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-11 extends the NOTE-10 candidate branch. None of `note-01` through `note-11` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 
 Not selected. Package publishing disabled; no open-source license assumed.
+
+## Search and filtered resource discovery (NOTE-11)
+
+`GET /api/v1/search` (HEAD also supported) requires `q` (1–256 characters, at least one lexeme); optional `type=all|note|collection`, `collectionId`, `tagId`, `favorite`, `pinned`, `archived`, `sort=id|name|updated|relevance`, `limit` (1–100) and `cursor`. All require the current bearer token. Search returns authorized metadata plus kind and score, no total count or snippets. `GET /notes`, `/collections`, `/collections/{id}/children` and `/collections/{id}/notes` under `/api/v1` now accept optional q, favorite, pinned, sort and cursor; note lists additionally accept tagId. Existing scope and UUID after options remain. `nextCursor` continues the same request; `nextAfter` is only for id-order lists. See [SEARCH.md](docs/SEARCH.md) for every parameter, response and error, archive semantics, query examples and performance fixture.
+
+```bash
+curl -fsS -G "$BASE_URL/api/v1/search" -H "Authorization: Bearer $ACCESS_TOKEN" --data-urlencode 'q=database requirements' --data-urlencode 'type=note'
+curl -fsS -G "$BASE_URL/api/v1/notes" -H "Authorization: Bearer $ACCESS_TOKEN" --data-urlencode 'favorite=true' --data-urlencode 'sort=updated'
+```
+
+For PowerShell use `curl.exe` with the same arguments. For Postman/Bruno use GET, bearer access token and query parameters; import `docs/openapi.json`. Search uses the existing 128 KiB extracted-text prefix, plus note titles and collection names; text beyond the prefix may not match. No runtime or performance results have been established.

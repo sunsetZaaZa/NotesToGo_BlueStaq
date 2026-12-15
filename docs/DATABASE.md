@@ -1,4 +1,4 @@
-# Database setup and schema (NOTE-10 candidate)
+# Database setup and schema (NOTE-11 candidate)
 
 ## Model and decisions
 
@@ -113,3 +113,7 @@ Migrations 0015–0016 add guarded note mutations. Note creation and every versi
 ## NOTE-10 organization and purge
 
 Runtime may execute scoped tag, preference, duplicate, archive and trash functions, but cannot read/write organization tables directly. Note tag assignment/removal and archive changes version and snapshot content. Purge deletes dependent rows, including revisions and revoked grant lineage, under the ACL transaction lock; audit metadata survives. Attachment-bearing purges/duplicates fail closed pending NOTE-12. See [ORGANIZATION.md](ORGANIZATION.md).
+
+## NOTE-11 search
+
+Migration 0025 adds a GIN index over collection names using the simple dictionary and an actor-scoped search/list projection. Existing note vectors are reused, and no raw access to tag or preference tables is granted. Ranking occurs after current ACL filtering. No historical content indexing or snippets. The 128 KiB derived-text limit remains. See [SEARCH.md](SEARCH.md) for SQL planning fixture and test instructions.
