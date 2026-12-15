@@ -3,7 +3,7 @@
   "info": {
     "title": "Notes Service foundation",
     "version": "0.1.0",
-    "description": "NOTE-01 candidate. Only public health routes are implemented."
+    "description": "NOTE-02 candidate. Only public health routes are implemented. Database readiness checks embedded migration checksums; identity remains uninitialized."
   },
   "servers": [
     {
@@ -94,7 +94,7 @@
         "security": [],
         "responses": {
           "503": {
-            "description": "Dependencies are not initialized; expected at NOTE-01",
+            "description": "Database unavailable or schema mismatch (DATABASE_NOT_READY), or identity uninitialized (NOT_READY).",
             "headers": {
               "X-Request-Id": {
                 "description": "Server-generated correlation ID",
@@ -133,7 +133,10 @@
                       ],
                       "properties": {
                         "code": {
-                          "const": "NOT_READY"
+                          "enum": [
+                            "DATABASE_NOT_READY",
+                            "NOT_READY"
+                          ]
                         },
                         "message": {
                           "type": "string"
@@ -156,7 +159,7 @@
         "security": [],
         "responses": {
           "503": {
-            "description": "Dependencies are not initialized; expected at NOTE-01 (no body)",
+            "description": "Required dependencies unavailable (no body).",
             "headers": {
               "X-Request-Id": {
                 "description": "Server-generated correlation ID",

@@ -147,4 +147,4 @@ Artifacts and SHA-256:
 Next numbered PR:
 ```
 
-Current state: NOTE-01 BLOCKED (source candidate prepared, runtime gates pending); NOTE-02–15 NOT STARTED. Design baseline is not NOTE-01. Planned scope is fixed to the agreed objectives plus explicitly proposed defaults; amend decisions before implementation where necessary. Evidence-gathering may continue for a blocked PR without inventing new numbered PRs. User can supply real Windows/macOS/Ubuntu or cloud VM results using documented commands when those environments are unavailable to the implementer.
+Current state: NOTE-01 BLOCKED (source candidate prepared, runtime gates pending); NOTE-02 BLOCKED (database candidate prepared; Rust, PostgreSQL and Docker acceptance tests pending); NOTE-03–15 NOT STARTED. Design baseline is not NOTE-01. Planned scope is fixed to the agreed objectives plus explicitly proposed defaults; amend decisions before implementation where necessary. Evidence-gathering may continue for a blocked PR without inventing new numbered PRs. User can supply real Windows/macOS/Ubuntu or cloud VM results using documented commands when those environments are unavailable to the implementer.

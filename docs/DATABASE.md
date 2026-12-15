@@ -1,0 +1,95 @@
+# Database setup and schema (NOTE-02 candidate)
+
+## Model and decisions
+
+PostgreSQL 17, SQLx 0.8.6. One immutable individual owner per resource; team membership does not expose personal resources. Root/unorganized notes are allowed. Direct shares only; full permission resolution and RLS are NOTE-05/09. No new public resource route in this PR.
+
+```mermaid
+erDiagram
+    USERS ||--o{ TEAM_MEMBERS : joins
+    TEAMS ||--o{ TEAM_MEMBERS : has
+    TEAMS ||--o{ TEAM_INVITATIONS : issues
+    USERS ||--o{ RESOURCES : owns
+    RESOURCES ||--o{ RESOURCES : contains
+    RESOURCES ||--o| COLLECTIONS : details
+    RESOURCES ||--o| NOTES : details
+    NOTES ||--o{ NOTE_REVISIONS : snapshots
+    RESOURCES ||--o{ SHARES : shared
+    SHARES ||--o{ SHARE_RECIPIENTS : grants
+    SHARE_RECIPIENTS ||--o{ SHARE_RECIPIENTS : delegates
+    NOTES ||--o{ ATTACHMENTS : contains
+    NOTE_REVISIONS ||--o{ REVISION_ATTACHMENTS : references
+    ATTACHMENTS ||--o{ REVISION_ATTACHMENTS : referenced
+    NOTES ||--o{ NOTE_TAGS : labeled
+    TAGS ||--o{ NOTE_TAGS : labels
+    RESOURCES ||--o{ USER_RESOURCE_PREFERENCES : organized
+```
+
+Migration order: 0001 identity/team, 0002 resource catalog, 0003 note/revisions, 0004 sharing, 0005 organization/audit, 0006 attachment metadata/jobs, 0007 role boundary/source owner, 0008 default function privileges. `resources` has generated subtype detail keys and deferred reciprocal foreign keys, preventing incomplete or wrong-kind rows at commit. Team owner must match exactly one member with role owner; transfer updates both in one transaction. Same-owner parent FK prohibits cross-owner and non-collection parents; deeper cycle/depth checks remain NOTE-06. Note format checks are shallow JSONB shape checks, not rich-text semantic validation. Generated `simple` search vector indexes title and server-extracted text. Grant source must refer to a grant received by the grantor under the same owner, and source is mandatory unless grantor is owner. Exact ancestry, capability ceiling, source state/cycles, cascade revocation and share version updates remain application logic. The numeric permission mask is documented in 0004; no API exposes it yet. Revisions and audit are protected by absence of runtime DML at this milestone; NOTE-05/08 must restrict future DML. Contiguous revisions and full semantic invariants are not claimed solely from the DDL.
+
+## Roles and lifecycle
+
+| Role | Access |
+|---|---|
+| postgres | Dedicated cluster bootstrap only; no API credential |
+| notes_migrator | Owner of notes_service; schema and migration ledger; no Rauthy DB connect |
+| notes_runtime | CONNECT to notes_service, USAGE public, SELECT migration ledger only; no business data or schema DDL |
+| rauthy_service | Owner of rauthy; no notes_service connect; no Rauthy process yet |
+
+The migration runner checks database and role names; runtime pool checks its role and denies elevated role flags. This is **not** an RLS implementation. Future PRs add narrowly scoped grants and RLS before resource routes. Use a dedicated cluster or have a DBA provision equivalent roles/database privileges; do not execute the development bootstrap on a shared production cluster. The SQLx migration ledger checks exact embedded versions, success and checksums; it is not a full schema drift detector. Bootstrap reasserts configured application role passwords; keep generated files, credential volumes and DB volume private. Do not change bootstrap password file on an existing cluster without explicit password rotation. Secrets in volume snapshots are sensitive. Use LF for generated secrets; prior Windows bootstrap CRLF is preserved for existing NOTE-01 clusters. No Rauthy admin secret is present.
+
+## Docker Compose (recommended)
+
+From repository root after generating and committing reviewed Cargo.lock:
+
+```sh
+python scripts/init-dev-secret.py
+docker compose config --quiet
+docker compose up --build -d --wait --wait-timeout 180
+docker compose ps -a
+curl -i http://127.0.0.1:8080/health/ready
+```
+
+Expected API live 200; ready 503 `NOT_READY` when DB healthy; 503 `DATABASE_NOT_READY` when unavailable. Bootstrap and migrate exit 0; no public PostgreSQL port. Only bootstrap sees original host secrets; runtime and migrator have separate read-only URL volumes, non-root UID 10001. Existing NOTE-01 DB volume is retained; initialization runs even on an existing cluster, unlike entrypoint-only initial scripts. `docker compose down` preserves data. Reapply migrations with `docker compose run --rm --no-deps migrate` after bootstrap and while API traffic is stopped for future upgrades. Rebuild/recreate containers after code change. No production deployment yet.
+
+## Native PostgreSQL + API (all operating systems)
+
+Install PostgreSQL 17 and psql using your platform's PostgreSQL distribution. Have a DBA initialize a dedicated cluster and provision roles/databases using `infrastructure/postgres/bootstrap.sql` with `NOTES_RUNTIME_PASSWORD`, `NOTES_MIGRATOR_PASSWORD`, `RAUTHY_DB_PASSWORD` set securely in the environment of psql (the script uses `\\getenv`). Connect as cluster admin to `postgres` database and execute `psql -X -v ON_ERROR_STOP=1 -d postgres -f infrastructure/postgres/bootstrap.sql` with appropriate host/admin configuration. Do not put passwords on the command line. Protect your shell environment and secret files. Separate role URLs should use URL-encoded credentials; example format `postgresql://notes_runtime:ENCODED_SECRET@127.0.0.1:5432/notes_service?sslmode=verify-full`. Configure server TLS and CA verification; for isolated loopback development with no TLS use `sslmode=disable` explicitly. Use absolute URL-file paths for convenience.
+
+Bash:
+
+```sh
+export NOTES_ENV=development
+export NOTES_MIGRATION_DATABASE_URL_FILE=/secure/path/migrator-url
+cargo run --release --locked -- --migrate
+unset NOTES_MIGRATION_DATABASE_URL_FILE
+export NOTES_DATABASE_URL_FILE=/secure/path/runtime-url
+cargo run --release --locked
+```
+
+PowerShell:
+
+```powershell
+$env:NOTES_ENV = 'development'
+$env:NOTES_MIGRATION_DATABASE_URL_FILE = 'C:\secure\migrator-url'
+cargo run --release --locked -- --migrate
+if ($LASTEXITCODE -ne 0) { throw 'Migration failed' }
+Remove-Item Env:NOTES_MIGRATION_DATABASE_URL_FILE
+$env:NOTES_DATABASE_URL_FILE = 'C:\secure\runtime-url'
+cargo run --release --locked
+```
+
+Never configure migration credentials in the HTTP process. Runtime pool default 10/max 50, acquire timeout 2 seconds, statement timeout 5 seconds, readiness bounded 3 seconds. Migration dedicated connection, SQLx advisory locking, lock timeout 10 seconds, statement timeout 60 seconds, overall timeout 120 seconds. Future write/read authorization transactions use `begin_acl` with exclusive/shared transaction lock and READ COMMITTED, 2-second lock timeout; do not hold across external I/O. SQL queries use dynamic typed SQLx queries; no DB-bound query macros, so no `.sqlx` query cache is required at this stage. The embedded `migrate!` macro reads local files only and build.rs tracks migrations. Cargo.lock still required for reproducibility.
+
+## Tests and upgrade policy
+
+After starting disposable Compose stack:
+
+```sh
+docker compose run --rm --no-deps migrate
+docker compose run --rm --no-deps --entrypoint bash db-bootstrap /tests/check.sh
+```
+
+The fixture inserts actual rows and rolls back; checks FK/check/unique violations and role connection/DDL denials. CI adds failure/recovery readiness. On a dedicated **empty** database provisioned as above, set `NOTES_TEST_FRESH_DATABASE=1`, runtime and migration URLs (`NOTES_DATABASE_URL` or file; migration URL directly for test), then run `cargo test --locked --test database -- --ignored --nocapture`. Test applies 0001 first and upgrades using two migration runners, tests replay, checksum mismatch and shared/exclusive ACL contention. Never run on production. It leaves schema installed. Tests require real PostgreSQL; no substitute database accepted. No actual runtime results available in current environment.
+
+Migration files are append-only once distributed; never modify applied SQL or repair the ledger casually. For production upgrade, stop API/writers, back up PostgreSQL and attachment data, rehearse restore on separate cluster, run migrations with restricted migrator, verify ledger/readiness and release, then resume. Forward fix preferred. Roll back incompatible schema by restoring a consistent pre-upgrade backup and matching binary, not by destructive down migrations. Backup/restore and operational qualification are NOTE-14/15.
