@@ -611,3 +611,46 @@ async fn sharing_grantor_control_cascade_and_inheritance() {
     api(&app,"GET",&child_note,&b,None,StatusCode::NOT_FOUND).await;
     task.abort();pool.close().await;
 }
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; synthetic OIDC"]
+async fn sharing_revoke_races_and_dormant_grants() {
+    use notes_service::database::{runtime_pool,schema_ready};
+    assert_eq!(std::env::var("NOTES_TEST_FRESH_DATABASE").as_deref(),Ok("1"));
+    let pool=runtime_pool().unwrap().unwrap();assert!(schema_ready(&pool).await);
+    let (mock,provider,task)=mock().await;let app=router_with_services(Some(pool.clone()),Some(provider));
+    let token=|sub:&str|{let mut c=claims(&mock.issuer);c["sub"]=json!(sub);signed(&c,"one","at+jwt",TEST_PRIVATE_1)};
+    let a=token("race-alice");let b=token("race-bob");let c=token("race-charlie");
+    let bob=api(&app,"GET","/api/v1/users/me",&b,None,StatusCode::OK).await["id"].clone();
+    let charlie=api(&app,"GET","/api/v1/users/me",&c,None,StatusCode::OK).await["id"].clone();
+    let note=api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":"Race","contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"original"}})),StatusCode::CREATED).await;
+    let path=format!("/api/v1/notes/{}",note["id"].as_str().unwrap());let shares=format!("{path}/shares");
+    let source=api(&app,"POST",&shares,&a,Some(json!({"recipients":[{"userId":bob,"permissions":{"edit":true,"share":true}}]})),StatusCode::CREATED).await;
+    let config=format!("/api/v1/shares/{}",source["id"].as_str().unwrap());let grant=source["recipients"][0]["grantId"].clone();
+    let request=|method:&str,uri:&str,token:&str,payload:Option<Value>|Request::builder().method(method).uri(uri).header("authorization",format!("Bearer {token}")).header("content-type","application/json").body(payload.map(|v|Body::from(v.to_string())).unwrap_or_else(Body::empty)).unwrap();
+    let revoke=format!("{config}?expectedVersion=1");
+    let (revoke,save,reshare,listing)=tokio::join!(
+        app.clone().oneshot(request("DELETE",&revoke,&a,None)),
+        app.clone().oneshot(request("PATCH",&path,&b,Some(json!({"expectedVersion":1,"title":"Race save"})))),
+        app.clone().oneshot(request("POST",&shares,&b,Some(json!({"recipients":[{"userId":charlie,"sourceGrantId":grant}]})))),
+        app.clone().oneshot(request("GET","/api/v1/shared-with-me",&b,None)));
+    assert_eq!(revoke.unwrap().status(),StatusCode::NO_CONTENT);
+    assert!(matches!(save.unwrap().status().as_u16(),200|404));
+    assert!(matches!(reshare.unwrap().status().as_u16(),201|404));
+    assert_eq!(listing.unwrap().status(),StatusCode::OK);
+    for t in [&b,&c] {api(&app,"GET",&path,t,None,StatusCode::NOT_FOUND).await;}
+    assert_eq!(api(&app,"GET","/api/v1/shared-with-me",&b,None,StatusCode::OK).await["items"],json!([]));
+    let denied=api(&app,"PATCH",&path,&b,Some(json!({"expectedVersion":1,"title":"Denied"})),StatusCode::NOT_FOUND).await;assert!(denied["error"].get("currentVersion").is_none());
+    // A later share uses a new source; ordinary trash makes valid grants dormant.
+    let source=api(&app,"POST",&shares,&a,Some(json!({"recipients":[{"userId":bob,"permissions":{"share":true}}]})),StatusCode::CREATED).await;
+    let config=format!("/api/v1/shares/{}",source["id"].as_str().unwrap());
+    let child=api(&app,"POST",&shares,&b,Some(json!({"recipients":[{"userId":charlie,"sourceGrantId":source["recipients"][0]["grantId"]}]})),StatusCode::CREATED).await;
+    let child_path=format!("/api/v1/shares/{}",child["id"].as_str().unwrap());
+    let current=api(&app,"GET",&path,&a,None,StatusCode::OK).await["version"].as_i64().unwrap();
+    api(&app,"DELETE",&format!("{path}?expectedVersion={current}"),&a,None,StatusCode::NO_CONTENT).await;
+    api(&app,"DELETE",&format!("{config}?expectedVersion=1"),&a,None,StatusCode::NO_CONTENT).await;
+    let child=api(&app,"GET",&child_path,&a,None,StatusCode::OK).await;assert_eq!(child["recipients"],json!([]));
+    api(&app,"POST",&format!("{path}/restore"),&a,Some(json!({"expectedVersion":current+1,"confirmExposure":true})),StatusCode::OK).await;
+    for t in [&b,&c] {api(&app,"GET",&path,t,None,StatusCode::NOT_FOUND).await;}
+    task.abort();pool.close().await;
+}
