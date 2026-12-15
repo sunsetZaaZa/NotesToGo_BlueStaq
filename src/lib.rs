@@ -77,7 +77,8 @@ async fn require_actor(State(state): State<AppState>, mut request: Request, next
     use authentication::Failure;
     let id = *request.extensions().get::<RequestId>().expect("request context layer");
     let bearer = {
-        let mut values = request.headers().get_all(header::AUTHORIZATION).iter();
+        let all = request.headers().get_all(header::AUTHORIZATION);
+        let mut values = all.iter();
         let value = values.next().and_then(|v| v.to_str().ok());
         if values.next().is_some() { None } else {
             value.and_then(|v| v.split_once(' ')).filter(|(scheme, token)| scheme.eq_ignore_ascii_case("Bearer") && !token.is_empty() && !token.bytes().any(|b| b.is_ascii_whitespace())).map(|(_, token)| token)
