@@ -913,3 +913,36 @@ async fn attachments_roundtrip_history_duplicate_purge_and_revocation() {
     reconcile(&pool,&store).await.unwrap();assert!(!std::fs::read_dir(&root).unwrap().any(|e|e.unwrap().path().extension().is_some_and(|s|s=="blob")));
     drop(app);drop(store);std::fs::remove_dir_all(root).unwrap();task.abort();
 }
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL and local filesystem; synthetic OIDC"]
+async fn attachment_abandoned_stage_and_revoked_publication() {
+    use notes_service::{database::{runtime_pool,schema_ready,begin_acl},storage::{LocalStorage,reconcile},router_with_storage};
+    use sqlx::{Connection,PgConnection};
+    use uuid::Uuid;
+    assert_eq!(std::env::var("NOTES_TEST_FRESH_DATABASE").as_deref(),Ok("1"));
+    let pool=runtime_pool().unwrap().unwrap();assert!(schema_ready(&pool).await);
+    let root=std::env::temp_dir().join(format!("notes-abandoned-{}",Uuid::new_v4()));let store=LocalStorage::open(&root).unwrap();
+    let (mock,provider,task)=mock().await;let app=router_with_storage(Some(pool.clone()),Some(provider),Some(store.clone()));
+    let token=|sub:&str|{let mut c=claims(&mock.issuer);c["sub"]=json!(sub);signed(&c,"one","at+jwt",TEST_PRIVATE_1)};
+    let a=token("staging-alice");let b=token("staging-bob");
+    let bob=api(&app,"GET","/api/v1/users/me",&b,None,StatusCode::OK).await["id"].as_str().unwrap().parse::<Uuid>().unwrap();
+    let n=api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":"Stage","contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"stage"}})),StatusCode::CREATED).await;
+    let nid=n["id"].as_str().unwrap().parse::<Uuid>().unwrap();let path=format!("/api/v1/notes/{nid}");
+    let share=api(&app,"POST",&format!("{path}/shares"),&a,Some(json!({"recipients":[{"userId":bob,"permissions":{"edit":true}}]})),StatusCode::CREATED).await;
+    // Emulate interruption exactly after a staged row commits and the file publishes.
+    let mut staged=store.stage().await.unwrap();staged.append(b"pending").await.unwrap();let key=staged.key;
+    let mut tx=begin_acl(&pool,true).await.unwrap();sqlx::query("SELECT set_config('notes.actor_id',$1,true)").bind(bob.to_string()).execute(&mut *tx).await.unwrap();
+    let id:Uuid=sqlx::query_scalar("SELECT public.attachment_stage($1,1,$2,'pending.txt',7,$3)").bind(nid).bind(key).bind(staged.digest()).fetch_one(&mut *tx).await.unwrap();tx.commit().await.unwrap();
+    store.publish(&mut staged).await.unwrap();drop(staged);
+    api(&app,"GET",&format!("/api/v1/attachments/{id}"),&a,None,StatusCode::NOT_FOUND).await;
+    api(&app,"DELETE",&format!("/api/v1/shares/{}?expectedVersion=1",share["id"].as_str().unwrap()),&a,None,StatusCode::NO_CONTENT).await;
+    let mut tx=begin_acl(&pool,true).await.unwrap();sqlx::query("SELECT set_config('notes.actor_id',$1,true)").bind(bob.to_string()).execute(&mut *tx).await.unwrap();
+    let err=sqlx::query("SELECT public.attachment_publish($1,1,$2,$3)").bind(nid).bind(id).bind(Uuid::new_v4()).execute(&mut *tx).await.unwrap_err();assert_eq!(err.as_database_error().unwrap().code().as_deref(),Some("P0404"));tx.rollback().await.unwrap();
+    let mut admin=PgConnection::connect(&std::env::var("NOTES_MIGRATION_DATABASE_URL").unwrap()).await.unwrap();
+    sqlx::query("UPDATE public.attachments SET updated_at=now()-interval '16 minutes' WHERE id=$1").bind(id).execute(&mut admin).await.unwrap();
+    // Drop all handles to simulate process restart; the new process reconciles.
+    drop(app);drop(store);let store=LocalStorage::open(&root).unwrap();reconcile(&pool,&store).await.unwrap();
+    assert!(!root.join(format!("{key}.blob")).exists());let remains:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM public.attachments WHERE id=$1)").bind(id).fetch_one(&mut admin).await.unwrap();assert!(!remains);
+    drop(store);std::fs::remove_dir_all(root).unwrap();task.abort();
+}

@@ -111,4 +111,18 @@ mod tests {
         let store=LocalStorage::open(&root).unwrap();assert!(!root.join(format!("{orphan}.part")).exists());assert!(store.open_verified(key,3,&hash).await.is_ok());
         store.remove(key).await.unwrap();store.remove(key).await.unwrap();drop(store);std::fs::remove_dir_all(root).unwrap();
     }
+    #[tokio::test] async fn rejects_oversize_and_symlink_objects() {
+        let root=std::env::temp_dir().join(format!("notes-storage-limit-{}",Uuid::new_v4()));
+        let store=LocalStorage::open(&root).unwrap();let mut stage=store.stage().await.unwrap();
+        stage.size=MAX_BYTES;assert!(stage.append(b"x").await.is_err());drop(stage);
+        #[cfg(unix)] {
+            let key=Uuid::new_v4();let outside=std::env::temp_dir().join(format!("notes-outside-{}",Uuid::new_v4()));
+            std::fs::write(&outside,b"outside").unwrap();std::os::unix::fs::symlink(&outside,store.final_path(key)).unwrap();
+            assert!(store.open_verified(key,7,&[0;32]).await.is_err());assert!(store.remove(key).await.is_err());
+            assert_eq!(std::fs::read(&outside).unwrap(),b"outside");std::fs::remove_file(&outside).unwrap();
+            std::fs::remove_file(store.final_path(key)).unwrap();
+        }
+        drop(store);std::fs::remove_dir_all(root).unwrap();
+    }
+
 }
