@@ -69,7 +69,7 @@ async fn ready(State(state): State<AppState>, Extension(id): Extension<RequestId
         if database::schema_ready(&pool).await {
             if let Some(provider) = state.identity {
                 if provider.ready().await {
-                    if state.storage.as_ref().is_some_and(|s| !s.usable()) {
+                    if state.storage.as_ref().is_none_or(|s| !s.usable()) {
                         return error(StatusCode::SERVICE_UNAVAILABLE,"STORAGE_NOT_READY","Attachment storage unavailable.",id);
                     }
                     return Json(serde_json::json!({"status":"ready"})).into_response();

@@ -73,7 +73,7 @@ impl LocalStorage {
         }
         sync_dir(&self.root)
     }
-    pub fn usable(&self)->bool {self.root.is_dir()&&self.root.join(".storage.lock").is_file()}
+    pub fn usable(&self)->bool {std::fs::symlink_metadata(&self.root).is_ok_and(|m| m.file_type().is_dir())&&regular(&self.root.join(".storage.lock")).is_ok()}
 }
 pub struct Staged {pub key:Uuid,path:PathBuf,file:Option<fs::File>,pub size:u64,hash:Sha256}
 impl Staged {
