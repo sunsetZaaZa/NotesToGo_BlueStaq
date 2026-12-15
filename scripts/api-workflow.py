@@ -13,6 +13,7 @@ api=importlib.util.module_from_spec(spec);spec.loader.exec_module(api)
 
 
 def workflow(base,a,b):
+    if not __debug__: raise RuntimeError("Qualification must not run with Python assertions disabled")
     prefix='note13-'+uuid.uuid4().hex
     def req(method,path,actor=a,code=200,body=None,query=None,file=None,binary=False):
         status,data=api.call(method,path,actor,base=base,body=body,query=query,file=file)

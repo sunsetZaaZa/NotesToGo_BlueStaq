@@ -29,6 +29,8 @@ def get(url):
 
 
 def main():
+    if not __debug__:
+        raise SystemExit("Qualification must not run with Python assertions disabled")
     env = dict(os.environ, NOTES_ENV="production", NOTES_BIND="127.0.0.1:8080", NOTES_ALLOW_NON_LOOPBACK="false")
     rejected = subprocess.run([str(BINARY)], env=env, capture_output=True, timeout=5)
     assert rejected.returncode != 0, "production mode should fail at NOTE-01"
@@ -62,12 +64,14 @@ def main():
         assert status == 503 and body["error"]["code"] == "DATABASE_NOT_READY"
         assert body["error"]["requestId"] == ready_id and ready_id != identifier
         status, _, body = get(base + "/api/v1/notes")
+        assert status == 401 and body["error"]["code"] == "INVALID_ACCESS_TOKEN"
+        status, _, body = get(base + "/api/v1/nonexistent")
         assert status == 404 and body["error"]["code"] == "NOT_FOUND"
         status, _, body = get(base + "/api/v1/identity")
         assert status == 401 and body["error"]["code"] == "INVALID_ACCESS_TOKEN"
         process.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
         assert process.wait(timeout=10) == 0, "graceful shutdown returned nonzero"
-        print("PASS: config rejection, live 200, ready 503, absent route 404, graceful shutdown")
+        print("PASS: config rejection, live 200, ready 503, notes auth 401, absent route 404, graceful shutdown")
     finally:
         if process.poll() is None:
             process.kill()

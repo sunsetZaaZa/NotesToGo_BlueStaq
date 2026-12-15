@@ -26,6 +26,8 @@ def read(url):
 
 
 def main():
+    if not __debug__:
+        raise SystemExit("Qualification must not run with Python assertions disabled")
     deadline = time.monotonic() + 150
     while time.monotonic() < deadline:
         try:

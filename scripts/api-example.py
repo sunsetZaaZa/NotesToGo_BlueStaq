@@ -33,7 +33,7 @@ def call(method, path, token=None, *, base='http://127.0.0.1:8080', query=None, 
     url=base_url(base)+path+('?' + urlencode(query) if query else '')
     if not path.startswith('/') or path.startswith('//') or '?' in path or '#' in path: raise ValueError('Invalid path')
     with tempfile.TemporaryDirectory(prefix='notes-api-') as d:
-        out=Path(d)/'response'; cmd=['curl','--disable','--config','-','--globoff','--silent','--show-error','--max-time','150','--output',str(out),'--write-out','%{http_code}']
+        out=Path(d)/'response'; cmd=['curl','--disable','--config','-','--globoff','--noproxy','localhost,127.0.0.1,::1','--silent','--show-error','--max-time','150','--output',str(out),'--write-out','%{http_code}']
         cmd+=['--head'] if method=='HEAD' else ['--request',method]
         cfg=curl_config_line('url',url)
         if token: cfg+=curl_config_line('header','Authorization: Bearer '+token)
