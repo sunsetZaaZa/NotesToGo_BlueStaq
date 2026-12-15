@@ -2,6 +2,7 @@ pub mod authentication;
 pub mod authorization;
 pub mod config;
 pub mod database;
+pub mod storage;
 mod accounts;
 
 use axum::{
@@ -59,6 +60,7 @@ async fn live() -> Json<LiveResponse> {
 struct AppState {
     pool: Option<sqlx::PgPool>,
     identity: Option<authentication::SharedProvider>,
+    storage: Option<storage::SharedStorage>,
 }
 
 async fn ready(State(state): State<AppState>, Extension(id): Extension<RequestId>) -> Response {
@@ -66,6 +68,9 @@ async fn ready(State(state): State<AppState>, Extension(id): Extension<RequestId
         if database::schema_ready(&pool).await {
             if let Some(provider) = state.identity {
                 if provider.ready().await {
+                    if state.storage.as_ref().is_some_and(|s| !s.usable()) {
+                        return error(StatusCode::SERVICE_UNAVAILABLE,"STORAGE_NOT_READY","Attachment storage unavailable.",id);
+                    }
                     return Json(serde_json::json!({"status":"ready"})).into_response();
                 }
             }
@@ -158,7 +163,10 @@ pub fn router_with_database(pool: Option<sqlx::PgPool>) -> Router {
 }
 
 pub fn router_with_services(pool: Option<sqlx::PgPool>, identity: Option<authentication::SharedProvider>) -> Router {
-    let state = AppState { pool, identity };
+    router_with_storage(pool,identity,None)
+}
+pub fn router_with_storage(pool: Option<sqlx::PgPool>, identity: Option<authentication::SharedProvider>, storage: Option<storage::SharedStorage>) -> Router {
+    let state = AppState { pool, identity, storage };
     Router::new()
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))

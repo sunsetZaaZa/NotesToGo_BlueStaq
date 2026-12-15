@@ -1,4 +1,4 @@
-use notes_service::{config::Config, authentication::{Provider, Settings}, database, router_with_services};
+use notes_service::{config::Config, authentication::{Provider, Settings}, database, storage, router_with_storage};
 use std::{io, process::ExitCode};
 
 #[tokio::main]
@@ -50,7 +50,19 @@ async fn run(config: Config, pool: Option<sqlx::PgPool>, identity: Option<notes_
     #[cfg(windows)]
     let mut terminate = tokio::signal::windows::ctrl_break()?;
     tracing::info!(bind = %listener.local_addr()?, "development REST server listening");
-    axum::serve(listener, router_with_services(pool, identity))
+    let store=if pool.is_some() {
+        let root=std::env::var_os("NOTES_STORAGE_ROOT").unwrap_or_else(|| "data/attachments".into());
+        Some(storage::LocalStorage::open(root)?)
+    } else {None};
+    let worker=if let (Some(pool),Some(store))=(pool.clone(),store.clone()) {
+        Some(tokio::spawn(async move {
+            loop {
+                if storage::reconcile(&pool,&store).await.is_err(){tracing::warn!("attachment reconciliation unavailable");}
+                tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            }
+        }))
+    }else{None};
+    let result=axum::serve(listener, router_with_storage(pool, identity,store))
         .with_graceful_shutdown(async move {
             tokio::select! {
                 _ = interrupt.recv() => {},
@@ -58,5 +70,7 @@ async fn run(config: Config, pool: Option<sqlx::PgPool>, identity: Option<notes_
             }
             tracing::info!("shutdown requested");
         })
-        .await
+        .await;
+    if let Some(worker)=worker {worker.abort();let _=worker.await;}
+    result
 }

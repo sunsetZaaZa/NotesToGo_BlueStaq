@@ -11,6 +11,8 @@ pub(super) fn mutation_error(err:sqlx::Error)->Fault {
             let versions=err.as_database_error().and_then(|e|e.message().split_once(':')).and_then(|(a,b)|Some((a.parse::<i64>().ok()?,b.parse::<i64>().ok()?))).filter(|(a,b)|*a>0&&*b>0);
             Fault(CONFLICT.0,CONFLICT.1,CONFLICT.2,versions)
         }, Some("P0412")=>EXPOSURE, Some("P0422")=>HIERARCHY,
+        Some("P0424")=>Fault(Status::UNPROCESSABLE_ENTITY,"ATTACHMENT_REFERENCE_INVALID","Attachment is referenced or is not available to this note.",None),
+        Some("P0429")=>Fault(Status::PAYLOAD_TOO_LARGE,"ATTACHMENT_QUOTA_EXCEEDED","Attachment quota exceeded.",None),
         Some("P0423")=>Fault(Status::UNPROCESSABLE_ENTITY,"REVISION_ATTACHMENTS_UNSUPPORTED","Historical attachment restoration is not yet supported.",None),
         _=>UNAVAILABLE,
     }

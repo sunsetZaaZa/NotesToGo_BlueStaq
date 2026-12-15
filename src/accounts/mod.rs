@@ -120,12 +120,16 @@ mod revisions;
 mod shares;
 mod organization;
 mod search;
+mod attachments;
 fn ok(value:Value) -> Result<(Status,Value)> { Ok((Status::OK,value)) }
 fn created(value:Value) -> Result<(Status,Value)> { Ok((Status::CREATED,value)) }
 fn empty() -> Result<(Status,Value)> { Ok((Status::NO_CONTENT,Value::Null)) }
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
+        .route("/api/v1/notes/{id}/attachments",get(attachments::list).post(attachments::upload).layer(axum::extract::DefaultBodyLimit::max(26*1024*1024)))
+        .route("/api/v1/attachments/{id}",get(attachments::metadata).delete(attachments::remove))
+        .route("/api/v1/attachments/{id}/content",get(attachments::download))
         .route("/api/v1/search",get(search::search))
         .route("/api/v1/notes",get(search::notes).post(notes::create).layer(axum::extract::DefaultBodyLimit::max(3*1024*1024)))
         .route("/api/v1/notes/{id}",get(notes::get_note).patch(notes::update).delete(notes::remove).layer(axum::extract::DefaultBodyLimit::max(3*1024*1024)))
