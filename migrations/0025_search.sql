@@ -31,13 +31,15 @@ BEGIN
     END IF;
     RETURN QUERY
     WITH matched AS (
-        SELECT n.resource_id AS id, n.title AS label, n.search_vector AS vec
+        SELECT n.resource_id AS id, n.title AS label, CASE WHEN terms IS NOT NULL THEN n.search_vector END AS vec
         FROM public.notes n
         WHERE kind_arg IN ('all','note') AND (terms IS NULL OR n.search_vector @@ terms)
+          AND (NOT legacy_after OR after_arg IS NULL OR n.resource_id>after_arg)
         UNION ALL
-        SELECT c.resource_id, c.name, to_tsvector('simple'::regconfig,c.name)
+        SELECT c.resource_id, c.name, CASE WHEN terms IS NOT NULL THEN to_tsvector('simple'::regconfig,c.name) END
         FROM public.collections c
         WHERE kind_arg IN ('all','collection') AND (terms IS NULL OR to_tsvector('simple'::regconfig,c.name) @@ terms)
+          AND (NOT legacy_after OR after_arg IS NULL OR c.resource_id>after_arg)
     ), authorized AS MATERIALIZED (
         SELECT m.id,m.label,m.vec,r.kind,r.updated_at,
                public.acl_visible_parent(r.id) AS visible_parent,
