@@ -1,8 +1,8 @@
 # Contributing
 
-This is a private project until its license is selected. Do not publish the repository or packages by default.
+This is a private project until its license is selected. A private GitHub repository may be shared with designated reviewers; do not publish it publicly or publish packages by default. See [GitHub Desktop handoff](docs/GITHUB_HANDOFF.md).
 
-Continue from the latest branch/bundle with its history intact. Use feature branches named `feature/NOTE-XX-topic` and descriptive conventional commit messages. Do not squash or fabricate milestones. Follow `docs/PR_PLAN.md`; merge and tag only after applicable acceptance criteria pass.
+Continue from `main` or the latest feature branch with its history intact. `main` is the source review branch, not a release tag. Use feature branches named `feature/NOTE-XX-topic` and descriptive conventional commit messages. Do not squash or fabricate milestones. Follow `docs/PR_PLAN.md`; do not tag a release until applicable acceptance criteria pass. The review branch may contain unqualified candidates, identified as such.
 
 Before changing generated documentation, capture the current README user region (including intentional uncommitted user edits); preserve it exactly. For a committed baseline run `python scripts/check-readme-notes.py <baseline-ref>`. User-owned edits should be committed separately or preserved as input, never discarded to satisfy a check. Run `python scripts/test-readme-guard.py` to test marker handling.
 

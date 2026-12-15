@@ -14,3 +14,8 @@ __pycache__/
 *.pyc
 
 !/.env.production.example
+
+# Local evaluation artifacts (do not publish test data or machine settings).
+/test-results/
+/*-results.json
+/.venv/
