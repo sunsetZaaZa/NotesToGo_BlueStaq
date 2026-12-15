@@ -550,6 +550,20 @@ async fn sharing_grantor_control_cascade_and_inheritance() {
     api(&app,"PATCH",&note_path,&b,Some(json!({"expectedVersion":1,"title":"Bob edited"})),StatusCode::OK).await;
     let delegated=|permissions:Value|json!({"recipients":[{"userId":charlie,"sourceGrantId":source,"permissions":permissions}]});
     api(&app,"POST",&note_shares,&b,Some(delegated(json!({}))),StatusCode::FORBIDDEN).await;
+    // A separate share-only grant cannot be combined with the original edit-only grant.
+    let other=api(&app,"POST",&root_shares,&a,Some(json!({"recipients":[{"userId":bob,"permissions":{"share":true}}]})),StatusCode::CREATED).await;
+    api(&app,"POST",&note_shares,&b,Some(json!({"recipients":[{"userId":charlie,"sourceGrantId":other["recipients"][0]["grantId"],"permissions":{"edit":true}}]})),StatusCode::FORBIDDEN).await;
+    api(&app,"POST",&note_shares,&b,Some(delegated(json!({}))),StatusCode::FORBIDDEN).await;
+    let other_path=format!("/api/v1/shares/{}?expectedVersion=1",other["id"].as_str().unwrap());
+    api(&app,"DELETE",&other_path,&a,None,StatusCode::NO_CONTENT).await;
+    let recipients=api(&app,"GET",&format!("{share_path}/recipients"),&a,None,StatusCode::OK).await;
+    assert_eq!(recipients["version"],1);assert_eq!(recipients["recipients"][0]["grantId"],source);
+    api(&app,"GET",&format!("{share_path}/recipients"),&b,None,StatusCode::NOT_FOUND).await;
+    let list=api(&app,"GET",&root_shares,&a,None,StatusCode::OK).await;
+    assert!(list["items"].as_array().unwrap().iter().any(|x|x["id"]==initial["id"]));
+    let outgoing=api(&app,"GET","/api/v1/shared-by-me",&a,None,StatusCode::OK).await;
+    assert!(outgoing["items"].as_array().unwrap().iter().any(|x|x["id"]==initial["id"]));
+    api(&app,"POST",&note_shares,&a,Some(json!({"recipients":[{"userId":charlie,"permissions":{"createChildren":true}}]})),StatusCode::FORBIDDEN).await;
     api(&app,"PATCH",&bob_path,&a,Some(json!({"expectedVersion":1,"permissions":{"edit":true,"share":true}})),StatusCode::OK).await;
     api(&app,"POST",&note_shares,&b,Some(delegated(json!({"share":true}))),StatusCode::FORBIDDEN).await;
     api(&app,"POST",&note_shares,&b,Some(delegated(json!({"readHistory":true}))),StatusCode::FORBIDDEN).await;
