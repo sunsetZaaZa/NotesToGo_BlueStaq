@@ -19,13 +19,13 @@ async fn snapshot(s:&mut Session<'_>,target:Uuid,v:i64)->Result<Value> {
 }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Listing {after:Option<i64>,limit:Option<i64>}
+pub(super) struct Listing {after:Option<i64>,limit:Option<i64>}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Compare {from_version:i64,to_version:i64}
+pub(super) struct Compare {from_version:i64,to_version:i64}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Restore {expected_version:i64}
+pub(super) struct Restore {expected_version:i64}
 endpoint!(list,s,p:std::result::Result<Path<Uuid>,PathRejection>,q:std::result::Result<Query<Listing>,QueryRejection>;{
     let target=path(p)?;let q=query(q)?;
     let current=authorize(&mut s,target,false).await?;

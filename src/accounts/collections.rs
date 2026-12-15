@@ -30,26 +30,26 @@ async fn get_one(s:&mut Session<'_>,target:Uuid)->Result<Value> {
 }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Create { name:String, #[serde(default)] description:String, parent_id:Option<Uuid>, #[serde(default)] accept_inherited_access:bool }
+pub(super) struct Create { name:String, #[serde(default)] description:String, parent_id:Option<Uuid>, #[serde(default)] accept_inherited_access:bool }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Update { expected_version:i64, name:Option<String>, description:Option<String> }
+pub(super) struct Update { expected_version:i64, name:Option<String>, description:Option<String> }
 fn nullable_parent<'de,D:serde::Deserializer<'de>>(d:D)->std::result::Result<Option<Uuid>,D::Error> { Option::<Uuid>::deserialize(d) }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Move { expected_version:i64, #[serde(deserialize_with="nullable_parent")] parent_id:Option<Uuid>, #[serde(default)] confirm_exposure:bool }
+pub(super) struct Move { expected_version:i64, #[serde(deserialize_with="nullable_parent")] parent_id:Option<Uuid>, #[serde(default)] confirm_exposure:bool }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Version { expected_version:i64 }
+pub(super) struct Version { expected_version:i64 }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Restore { expected_version:i64, #[serde(default)] confirm_exposure:bool }
+pub(super) struct Restore { expected_version:i64, #[serde(default)] confirm_exposure:bool }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Listing { parent_id:Option<Uuid>, after:Option<Uuid>, limit:Option<i64>, #[serde(default)] archived:bool }
+pub(super) struct Listing { parent_id:Option<Uuid>, after:Option<Uuid>, limit:Option<i64>, #[serde(default)] archived:bool }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Children { after:Option<Uuid>, limit:Option<i64>, #[serde(default)] archived:bool }
+pub(super) struct Children { after:Option<Uuid>, limit:Option<i64>, #[serde(default)] archived:bool }
 async fn page(s:&mut Session<'_>,parent:Option<Uuid>,after:Option<Uuid>,limit:Option<i64>,archived:bool,notes:bool)->Result<Value> {
     let n=Page{after,limit}.size()?;
     if let Some(id)=parent { get_one(s,id).await?; }

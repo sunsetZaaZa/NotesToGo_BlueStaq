@@ -11,11 +11,11 @@ pub(super) async fn get_one(s:&mut Session<'_>,target:Uuid)->Result<Value> {
 }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Create {title:String,content_format:String,content_schema_version:i32,#[serde(deserialize_with="super::note_content::strict_value")] content:Value,collection_id:Option<Uuid>,#[serde(default)] accept_inherited_access:bool}
+pub(super) struct Create {title:String,content_format:String,content_schema_version:i32,#[serde(deserialize_with="super::note_content::strict_value")] content:Value,collection_id:Option<Uuid>,#[serde(default)] accept_inherited_access:bool}
 fn present<'de,D,T>(d:D)->std::result::Result<Option<T>,D::Error> where D:serde::Deserializer<'de>,T:Deserialize<'de> {T::deserialize(d).map(Some)}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Update {
+pub(super) struct Update {
     expected_version:i64,
     #[serde(default,deserialize_with="present")] title:Option<String>,
     #[serde(default,deserialize_with="present")] content_format:Option<String>,
@@ -25,16 +25,16 @@ struct Update {
 fn nullable<'de,D:serde::Deserializer<'de>>(d:D)->std::result::Result<Option<Uuid>,D::Error> {Option::<Uuid>::deserialize(d)}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Move {expected_version:i64,#[serde(deserialize_with="nullable")] collection_id:Option<Uuid>,#[serde(default)] confirm_exposure:bool}
+pub(super) struct Move {expected_version:i64,#[serde(deserialize_with="nullable")] collection_id:Option<Uuid>,#[serde(default)] confirm_exposure:bool}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Version {expected_version:i64}
+pub(super) struct Version {expected_version:i64}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Restore {expected_version:i64,#[serde(default)] confirm_exposure:bool}
+pub(super) struct Restore {expected_version:i64,#[serde(default)] confirm_exposure:bool}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Listing {collection_id:Option<Uuid>,#[serde(default)] root_only:bool,after:Option<Uuid>,limit:Option<i64>,#[serde(default)] archived:bool}
+pub(super) struct Listing {collection_id:Option<Uuid>,#[serde(default)] root_only:bool,after:Option<Uuid>,limit:Option<i64>,#[serde(default)] archived:bool}
 endpoint!(list,s,q:std::result::Result<Query<Listing>,QueryRejection>;{
     let q=query(q)?;let n=Page{after:q.after,limit:q.limit}.size()?;
     if q.root_only && q.collection_id.is_some() {return Err(BAD);}
