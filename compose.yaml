@@ -57,7 +57,7 @@ services:
         condition: service_completed_successfully
       mailpit:
         condition: service_started
-    networks: [identity, private, mail]
+    networks: [identity, private, mail, identity_edge]
     ports:
       - "127.0.0.1:8081:8080"
     cap_drop: [ALL]
@@ -65,7 +65,7 @@ services:
     restart: "no"
   mailpit:
     image: axllent/mailpit:v1.27.0
-    networks: [mail]
+    networks: [mail, mail_edge]
     ports:
       - "127.0.0.1:8025:8025"
     restart: "no"
@@ -125,6 +125,8 @@ networks:
     internal: true
   mail:
     internal: true
+  identity_edge:
+  mail_edge:
 volumes:
   postgres_data:
   runtime_secret:

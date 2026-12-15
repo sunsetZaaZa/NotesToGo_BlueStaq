@@ -60,7 +60,6 @@ enable = false
 enable = false
 [email]
 rauthy_admin_email = 'admin@localhost'
-[email.smtp]
 smtp_url = 'mailpit'
 smtp_port = 1025
 smtp_tls_mode = 'danger-insecure'
