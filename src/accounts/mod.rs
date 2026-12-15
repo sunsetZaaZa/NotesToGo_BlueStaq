@@ -11,18 +11,27 @@ use uuid::Uuid;
 
 type Result<T> = std::result::Result<T, Fault>;
 #[derive(Clone, Copy, Debug)]
-struct Fault(Status, &'static str, &'static str);
-const BAD: Fault = Fault(Status::BAD_REQUEST, "INVALID_INPUT", "Invalid request parameters.");
-const MISSING: Fault = Fault(Status::NOT_FOUND, "NOT_FOUND", "Resource not found.");
-const DENIED: Fault = Fault(Status::FORBIDDEN, "FORBIDDEN", "Operation not permitted.");
-const CONFLICT: Fault = Fault(Status::CONFLICT, "VERSION_CONFLICT", "Resource has changed; retrieve its current version.");
-const UNAVAILABLE: Fault = Fault(Status::SERVICE_UNAVAILABLE, "DATABASE_NOT_READY", "Application database operation unavailable.");
-const INVALID_INVITE: Fault = Fault(Status::NOT_FOUND, "INVITATION_INVALID", "Invitation unavailable or invalid for this identity.");
+struct Fault(Status, &'static str, &'static str, Option<(i64,i64)>);
+const BAD: Fault = Fault(Status::BAD_REQUEST, "INVALID_INPUT", "Invalid request parameters.",None);
+const MISSING: Fault = Fault(Status::NOT_FOUND, "NOT_FOUND", "Resource not found.",None);
+const DENIED: Fault = Fault(Status::FORBIDDEN, "FORBIDDEN", "Operation not permitted.",None);
+const CONFLICT: Fault = Fault(Status::CONFLICT, "VERSION_CONFLICT", "Resource has changed; retrieve its current version.",None);
+const UNAVAILABLE: Fault = Fault(Status::SERVICE_UNAVAILABLE, "DATABASE_NOT_READY", "Application database operation unavailable.",None);
+const INVALID_INVITE: Fault = Fault(Status::NOT_FOUND, "INVITATION_INVALID", "Invitation unavailable or invalid for this identity.",None);
+impl Fault {
+    fn response(self,id:RequestId)->Response {
+        let Self(status,code,message,versions)=self;
+        if let Some((expected,current))=versions {
+            return (status,Json(json!({"error":{"code":code,"message":message,"requestId":id.0,"expectedVersion":expected,"currentVersion":current}}))).into_response();
+        }
+        error(status,code,message,id)
+    }
+}
 impl From<sqlx::Error> for Fault {
     fn from(_: sqlx::Error) -> Self { UNAVAILABLE }
 }
 fn body<T>(value: std::result::Result<Json<T>, JsonRejection>) -> Result<T> {
-    value.map(|Json(v)|v).map_err(|e|if e.status()==Status::PAYLOAD_TOO_LARGE {Fault(Status::PAYLOAD_TOO_LARGE,"REQUEST_TOO_LARGE","Request body exceeds the size limit.")}else{BAD})
+    value.map(|Json(v)|v).map_err(|e|if e.status()==Status::PAYLOAD_TOO_LARGE {Fault(Status::PAYLOAD_TOO_LARGE,"REQUEST_TOO_LARGE","Request body exceeds the size limit.",None)}else{BAD})
 }
 fn path<T>(value: std::result::Result<Path<T>, PathRejection>) -> Result<T> {
     value.map(|Path(v)|v).map_err(|_|BAD)
@@ -96,7 +105,7 @@ macro_rules! endpoint {
             match result {
                 Ok((Status::NO_CONTENT,_)) => Status::NO_CONTENT.into_response(),
                 Ok((status,value)) => (status,Json(value)).into_response(),
-                Err(Fault(status,code,message)) => error(status,code,message,id),
+                Err(fault) => fault.response(id),
             }
         }
     };
@@ -140,5 +149,5 @@ pub(super) fn routes() -> Router<AppState> {
 /// With a configured DB the identity probe also provisions and checks the local enabled flag.
 pub(super) async fn provision_probe(state:&AppState, actor:&Actor, id:RequestId)->std::result::Result<(),Response> {
     let result:Result<()> = async { let session=Session::start(state,actor,id).await?; session.tx.commit().await?; Ok(()) }.await;
-    result.map_err(|Fault(status,code,message)|error(status,code,message,id))
+    result.map_err(|fault|fault.response(id))
 }

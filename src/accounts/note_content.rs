@@ -6,8 +6,8 @@ use std::collections::HashSet;
 
 pub(super) const MAX_CONTENT: usize = 2 * 1024 * 1024;
 const MAX_SEARCH: usize = 128 * 1024;
-const INVALID: Fault = Fault(super::Status::UNPROCESSABLE_ENTITY, "INVALID_NOTE_CONTENT", "Invalid or unsupported note content or schema.");
-const TOO_LARGE: Fault = Fault(super::Status::PAYLOAD_TOO_LARGE, "NOTE_TOO_LARGE", "Note content exceeds the size limit.");
+const INVALID: Fault = Fault(super::Status::UNPROCESSABLE_ENTITY, "INVALID_NOTE_CONTENT", "Invalid or unsupported note content or schema.",None);
+const TOO_LARGE: Fault = Fault(super::Status::PAYLOAD_TOO_LARGE, "NOTE_TOO_LARGE", "Note content exceeds the size limit.",None);
 
 // JSON objects are decoded once, rejecting duplicate keys even inside rich
 // documents. The same checked Value is passed to PostgreSQL, never reparsed

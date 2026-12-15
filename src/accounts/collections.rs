@@ -2,12 +2,15 @@
 //! mutations. The runtime has no unrestricted UPDATE/INSERT on content tables.
 use super::*;
 
-const HIERARCHY: Fault = Fault(Status::UNPROCESSABLE_ENTITY,"INVALID_HIERARCHY","Invalid collection hierarchy or destination.");
-const EXPOSURE: Fault = Fault(Status::PRECONDITION_FAILED,"EXPOSURE_CONFIRMATION_REQUIRED","Explicit acceptance of inherited sharing is required.");
+const HIERARCHY: Fault = Fault(Status::UNPROCESSABLE_ENTITY,"INVALID_HIERARCHY","Invalid collection hierarchy or destination.",None);
+const EXPOSURE: Fault = Fault(Status::PRECONDITION_FAILED,"EXPOSURE_CONFIRMATION_REQUIRED","Explicit acceptance of inherited sharing is required.",None);
 pub(super) fn mutation_error(err:sqlx::Error)->Fault {
     match err.as_database_error().and_then(|e|e.code()).as_deref() {
         Some("P0400")=>BAD, Some("P0403")=>DENIED, Some("P0404")=>MISSING,
-        Some("P0409")=>CONFLICT, Some("P0412")=>EXPOSURE, Some("P0422")=>HIERARCHY,
+        Some("P0409")=>{
+            let versions=err.as_database_error().and_then(|e|e.message().split_once(':')).and_then(|(a,b)|Some((a.parse::<i64>().ok()?,b.parse::<i64>().ok()?))).filter(|(a,b)|*a>0&&*b>0);
+            Fault(CONFLICT.0,CONFLICT.1,CONFLICT.2,versions)
+        }, Some("P0412")=>EXPOSURE, Some("P0422")=>HIERARCHY,
         _=>UNAVAILABLE,
     }
 }
