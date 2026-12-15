@@ -3,7 +3,7 @@ use super::*;
 async fn profile(s: &mut Session<'_>) -> Result<Value> {
     let mut value: Value = sqlx::query_scalar("SELECT jsonb_build_object('id',id,'displayName',display_name,'preferences',preferences,'version',version) FROM public.users WHERE id=$1")
         .bind(s.user).fetch_one(&mut *s.tx).await?;
-    value["verifiedEmail"] = json!(s.email);
+    value["verifiedEmail"] = Value::Null;
     Ok(value)
 }
 endpoint!(me,s, ; { ok(profile(&mut s).await?) });

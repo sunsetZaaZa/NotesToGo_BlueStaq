@@ -163,7 +163,7 @@ async fn users_teams_invites_and_isolation() {
     let (alice,again)=tokio::join!(api(&app,"GET",me,&a,None,StatusCode::OK),api(&app,"GET",me,&a,None,StatusCode::OK));
     assert_eq!(alice["id"],again["id"]);
     let bob=api(&app,"GET",me,&b,None,StatusCode::OK).await; let charlie=api(&app,"GET",me,&c,None,StatusCode::OK).await;
-    assert_ne!(alice["id"],bob["id"]); assert!(charlie["verifiedEmail"].is_null());
+    assert_ne!(alice["id"],bob["id"]); assert!(alice["verifiedEmail"].is_null()); assert!(bob["verifiedEmail"].is_null()); assert!(charlie["verifiedEmail"].is_null());
     api(&app,"PATCH",me,&a,Some(json!({"expectedVersion":1,"displayName":"Alice","preferences":{"theme":"dark"}})),StatusCode::OK).await;
     api(&app,"PATCH",me,&a,Some(json!({"expectedVersion":1,"displayName":"stale"})),StatusCode::CONFLICT).await;
     api(&app,"PATCH",me,&a,Some(json!({"expectedVersion":2,"enabled":true})),StatusCode::BAD_REQUEST).await;

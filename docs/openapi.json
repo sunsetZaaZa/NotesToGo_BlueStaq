@@ -19314,7 +19314,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Deprecated compatibility field. Always null; local signup does not prove mailbox ownership."
           }
         },
         "required": [

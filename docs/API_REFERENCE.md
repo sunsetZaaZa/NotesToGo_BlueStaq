@@ -5263,7 +5263,8 @@ The full JSON Schemas below use local `#/components/schemas/...` references in t
       "type": [
         "string",
         "null"
-      ]
+      ],
+      "description": "Deprecated compatibility field. Always null; local signup does not prove mailbox ownership."
     }
   },
   "required": [
