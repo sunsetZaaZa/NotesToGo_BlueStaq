@@ -89,7 +89,8 @@ class Fixture:
         if not value: raise Blocked('Set NOTES_ACCESS_TOKEN_'+actor+' for a disposable Rauthy user')
         return value
     def req(self,method,path,actor='A',expected=(200,),**kw):
-        return self.client.request(method,'/api/v1'+path,self.token(actor),expected=expected,**kw)
+        token=self.token(actor)
+        return self.client.request(method,'/api/v1'+path,token,expected=expected,**kw)
     def user(self,actor):
         if actor not in self.users:
             profile=self.req('GET','/users/me',actor)
