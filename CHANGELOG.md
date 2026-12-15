@@ -1,5 +1,11 @@
 # Changelog
 
+## NOTE-14 candidate (unqualified)
+
+- Correct stale protected-route smoke test and storage readiness/error contract.
+- Add cold Compose backup, isolated restore, host-side archive checks and real-service recovery fixture.
+- Add explicit PostgreSQL privilege audit, readiness tests and dependency/image scan evidence tooling. Live runtime, restore, scanning and production qualification remain blocked.
+
 ## NOTE-13 candidate (unqualified)
 
 - Add opt-in same-origin Swagger UI with vendored assets and embedded OpenAPI.

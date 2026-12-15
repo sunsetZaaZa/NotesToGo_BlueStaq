@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-13 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. Local attachment upload/download, revision references, logical duplication and durable cleanup are now implemented as candidates. OpenAPI, opt-in Swagger UI, generated cURL examples, Postman and Bruno collections now cover 127 operations. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
+**NOTE-14 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. Local attachment upload/download, revision references, logical duplication and durable cleanup are now implemented as candidates. OpenAPI, opt-in Swagger UI, generated cURL examples, Postman and Bruno collections now cover 127 operations. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. NOTE-14 adds cold backup/isolated restore tooling, recovery fixtures, privilege audit and security scan preparation, plus readiness and qualification corrections. No live restore or vulnerability scan has passed. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -27,6 +27,9 @@ Add personal project notes here.
 - [NOTE-06 report](docs/implementation/NOTE-06.md)
 - [NOTE-07 report](docs/implementation/NOTE-07.md)
 - [NOTE-08 report](docs/implementation/NOTE-08.md)
+- [NOTE-14 report](docs/implementation/NOTE-14.md)
+- [Security qualification](docs/SECURITY_QUALIFICATION.md)
+- [Cold backup and isolated recovery](docs/BACKUP_RESTORE.md)
 - [NOTE-13 report](docs/implementation/NOTE-13.md)
 - [Complete REST API reference](docs/API_REFERENCE.md)
 - [API clients and Swagger UI setup](docs/API_CLIENTS.md)
@@ -77,7 +80,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-13-api-clients Notes_Service_NOTE-13.bundle notes-service
+git clone -b feature/NOTE-14-security-recovery Notes_Service_NOTE-14.bundle notes-service
 cd notes-service
 ```
 
@@ -140,7 +143,7 @@ Stop with `docker compose down` (named DB volume retained). **Do not run `docker
 | Name | Default | Meaning |
 |---|---|---|
 | `NOTES_DOCS_ENABLED` | false | Explicit true enables `/docs` and `/openapi.json`; trusted development only |
-| `NOTES_ENV` | none | Must be `development` at NOTE-13; otherwise startup fails |
+| `NOTES_ENV` | none | Must be `development` at NOTE-14; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
@@ -409,7 +412,7 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-13 extends the NOTE-12 candidate branch. None of `note-01` through `note-13` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-14 extends the NOTE-13 candidate branch. None of `note-01` through `note-14` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 
@@ -439,3 +442,7 @@ curl -fsS -X DELETE "$BASE_URL/api/v1/attachments/$ATTACHMENT_ID?expectedVersion
 ```
 
 Refresh the note version after upload/removal; remove current content references before deleting an attachment. Do not expose the storage volume or treat file MIME as trusted. Back up DB, Rauthy and attachment volumes together. Runtime and cross-platform qualification are pending; do not use this development deployment with sensitive production data.
+
+## Backup and security qualification
+
+See [BACKUP_RESTORE.md](docs/BACKUP_RESTORE.md) for the quiesced single-server backup and isolated restore drill, including fresh Rauthy login and note/revision/grant/attachment verification. Backups contain plaintext confidential data and secrets; protect and encrypt them independently. [SECURITY_QUALIFICATION.md](docs/SECURITY_QUALIFICATION.md) describes the actual release gates, test commands and outstanding runtime evidence. Do not deploy this development candidate publicly.
