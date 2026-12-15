@@ -206,12 +206,19 @@ async fn users_teams_invites_and_isolation() {
     let inv=api(&app,"POST",&format!("{path}/invitations"),&a,Some(json!({"email":"same@example.invalid","role":"member"})),StatusCode::CREATED).await;
     api(&app,"POST",accept,&b,Some(json!({"token":inv["token"]})),StatusCode::OK).await;
     let mut migrator=PgConnection::connect(&std::env::var("NOTES_MIGRATION_DATABASE_URL").unwrap()).await.unwrap();
+    let bob_path=format!("{path}/members/{}",bob["id"].as_str().unwrap());
+    api(&app,"PATCH",&bob_path,&a,Some(json!({"expectedVersion":2,"role":"admin"})),StatusCode::OK).await;
+    let delegated=api(&app,"POST",&format!("{path}/invitations"),&b,Some(json!({"targetUserId":charlie["id"],"role":"member"})),StatusCode::CREATED).await;
+    api(&app,"PATCH",&bob_path,&a,Some(json!({"expectedVersion":3,"role":"member"})),StatusCode::OK).await;
+    api(&app,"POST",accept,&c,Some(json!({"token":delegated["token"]})),StatusCode::NOT_FOUND).await;
+    api(&app,"PATCH",&bob_path,&a,Some(json!({"expectedVersion":4,"role":"admin"})),StatusCode::OK).await;
+    api(&app,"POST",accept,&c,Some(json!({"token":delegated["token"]})),StatusCode::NOT_FOUND).await;
     let expired=api(&app,"POST",&format!("{path}/invitations"),&a,Some(json!({"targetUserId":charlie["id"],"role":"member"})),StatusCode::CREATED).await;
     sqlx::query("UPDATE public.team_invitations SET created_at=now()-interval '2 days',expires_at=now()-interval '1 day' WHERE id=$1").bind(uuid::Uuid::parse_str(expired["id"].as_str().unwrap()).unwrap()).execute(&mut migrator).await.unwrap();
     api(&app,"POST",accept,&c,Some(json!({"token":expired["token"]})),StatusCode::NOT_FOUND).await;
     sqlx::query("UPDATE public.users SET enabled=false WHERE id=$1").bind(uuid::Uuid::parse_str(bob["id"].as_str().unwrap()).unwrap()).execute(&mut migrator).await.unwrap();
     api(&app,"GET",me,&b,None,StatusCode::FORBIDDEN).await;
     api(&app,"GET","/api/v1/identity",&b,None,StatusCode::FORBIDDEN).await;
-    api(&app,"DELETE",&path,&a,Some(json!({"expectedVersion":2})),StatusCode::NO_CONTENT).await;
+    api(&app,"DELETE",&path,&a,Some(json!({"expectedVersion":5})),StatusCode::NO_CONTENT).await;
     task.abort();pool.close().await;
 }

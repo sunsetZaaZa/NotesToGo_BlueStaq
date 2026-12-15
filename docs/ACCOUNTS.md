@@ -10,7 +10,7 @@ All requests use an exclusive transaction-scoped advisory lock before provisioni
 
 ```sql
 BEGIN;
-SELECT pg_advisory_xact_lock(('x4e4f5445535f4150')::bit(64)::bigint);
+SELECT pg_advisory_xact_lock(5642821514846749008::bigint);
 UPDATE public.users SET enabled=false WHERE id='REPLACE-WITH-USER-UUID';
 COMMIT;
 ```
