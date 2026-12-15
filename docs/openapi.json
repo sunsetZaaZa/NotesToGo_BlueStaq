@@ -3,7 +3,7 @@
   "info": {
     "title": "Notes Service",
     "version": "0.1.0",
-    "description": "NOTE-10 candidate: health, identity, profiles, teams, collections, notes, revisions, controlled sharing, organization and resource lifecycle; not runtime-qualified."
+    "description": "NOTE-11 candidate: health, identity, profiles, teams, collections, notes, revisions, controlled sharing, organization, lifecycle and authorized search; not runtime-qualified."
   },
   "servers": [
     {
@@ -2225,7 +2225,7 @@
     "/api/v1/collections": {
       "get": {
         "operationId": "listCollections",
-        "description": "List visible root/virtual-root collections or children of visible parent; archived=true includes archived.",
+        "description": "List visible root/virtual-root collections or children of visible parent; archived=true includes archived. Supports authorized text, preference and sort filters; UUID after is legacy id order only. See SEARCH.md.",
         "security": [
           {
             "bearerAuth": []
@@ -2361,6 +2361,61 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Literal AND full-text terms, simple PostgreSQL dictionary."
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user favorite flag; omitted means any."
+          },
+          {
+            "name": "pinned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user pin flag; omitted means any."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "updated",
+                "relevance"
+              ],
+              "default": "id"
+            },
+            "description": "UUID ascending, name ascending, updated descending or relevance descending. Relevance requires q."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque nextCursor from same actor, route, query, filters and sort. Do not combine with after."
           }
         ]
       },
@@ -2439,6 +2494,61 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Literal AND full-text terms, simple PostgreSQL dictionary."
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user favorite flag; omitted means any."
+          },
+          {
+            "name": "pinned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user pin flag; omitted means any."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "updated",
+                "relevance"
+              ],
+              "default": "id"
+            },
+            "description": "UUID ascending, name ascending, updated descending or relevance descending. Relevance requires q."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque nextCursor from same actor, route, query, filters and sort. Do not combine with after."
           }
         ]
       },
@@ -2956,7 +3066,7 @@
     "/api/v1/collections/{id}/children": {
       "get": {
         "operationId": "listCollectionChildren",
-        "description": "Read parent; visible children only. archived=true includes archived. Note listing returns metadata only.",
+        "description": "Read parent; visible children only. archived=true includes archived. Note listing returns metadata only. Supports authorized text, preference and sort filters; UUID after is legacy id order only. See SEARCH.md.",
         "security": [
           {
             "bearerAuth": []
@@ -3092,6 +3202,61 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Literal AND full-text terms, simple PostgreSQL dictionary."
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user favorite flag; omitted means any."
+          },
+          {
+            "name": "pinned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user pin flag; omitted means any."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "updated",
+                "relevance"
+              ],
+              "default": "id"
+            },
+            "description": "UUID ascending, name ascending, updated descending or relevance descending. Relevance requires q."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque nextCursor from same actor, route, query, filters and sort. Do not combine with after."
           }
         ]
       },
@@ -3170,6 +3335,61 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Literal AND full-text terms, simple PostgreSQL dictionary."
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user favorite flag; omitted means any."
+          },
+          {
+            "name": "pinned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user pin flag; omitted means any."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "updated",
+                "relevance"
+              ],
+              "default": "id"
+            },
+            "description": "UUID ascending, name ascending, updated descending or relevance descending. Relevance requires q."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque nextCursor from same actor, route, query, filters and sort. Do not combine with after."
           }
         ]
       }
@@ -3177,7 +3397,7 @@
     "/api/v1/collections/{id}/notes": {
       "get": {
         "operationId": "listCollectionNotes",
-        "description": "Read parent; visible children only. archived=true includes archived. Note listing returns metadata only.",
+        "description": "Read parent; visible children only. archived=true includes archived. Note listing returns metadata only. Supports authorized text, preference and sort filters; UUID after is legacy id order only. See SEARCH.md.",
         "security": [
           {
             "bearerAuth": []
@@ -3313,6 +3533,71 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Literal AND full-text terms, simple PostgreSQL dictionary."
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user favorite flag; omitted means any."
+          },
+          {
+            "name": "pinned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user pin flag; omitted means any."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "updated",
+                "relevance"
+              ],
+              "default": "id"
+            },
+            "description": "UUID ascending, name ascending, updated descending or relevance descending. Relevance requires q."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque nextCursor from same actor, route, query, filters and sort. Do not combine with after."
+          },
+          {
+            "name": "tagId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Match notes assigned this tag. Hidden tags never disclose inaccessible notes."
           }
         ]
       },
@@ -3391,6 +3676,71 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Literal AND full-text terms, simple PostgreSQL dictionary."
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user favorite flag; omitted means any."
+          },
+          {
+            "name": "pinned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user pin flag; omitted means any."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "updated",
+                "relevance"
+              ],
+              "default": "id"
+            },
+            "description": "UUID ascending, name ascending, updated descending or relevance descending. Relevance requires q."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque nextCursor from same actor, route, query, filters and sort. Do not combine with after."
+          },
+          {
+            "name": "tagId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Match notes assigned this tag. Hidden tags never disclose inaccessible notes."
           }
         ]
       }
@@ -3894,7 +4244,7 @@
     "/api/v1/notes": {
       "get": {
         "operationId": "listNotes",
-        "description": "Permission-filtered metadata for all visible notes; collectionId filters direct children, rootOnly selects visible roots (including hidden parents). archived=true includes archived.",
+        "description": "Permission-filtered metadata for all visible notes; collectionId filters direct children, rootOnly selects visible roots (including hidden parents). archived=true includes archived. Supports authorized text, preference and sort filters; UUID after is legacy id order only. See SEARCH.md.",
         "security": [
           {
             "bearerAuth": []
@@ -4040,6 +4390,71 @@
               "default": false
             },
             "description": "Cannot be combined with collectionId."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Literal AND full-text terms, simple PostgreSQL dictionary."
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user favorite flag; omitted means any."
+          },
+          {
+            "name": "pinned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user pin flag; omitted means any."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "updated",
+                "relevance"
+              ],
+              "default": "id"
+            },
+            "description": "UUID ascending, name ascending, updated descending or relevance descending. Relevance requires q."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque nextCursor from same actor, route, query, filters and sort. Do not combine with after."
+          },
+          {
+            "name": "tagId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Match notes assigned this tag. Hidden tags never disclose inaccessible notes."
           }
         ]
       },
@@ -4128,6 +4543,71 @@
               "default": false
             },
             "description": "Cannot be combined with collectionId."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Literal AND full-text terms, simple PostgreSQL dictionary."
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user favorite flag; omitted means any."
+          },
+          {
+            "name": "pinned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user pin flag; omitted means any."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "updated",
+                "relevance"
+              ],
+              "default": "id"
+            },
+            "description": "UUID ascending, name ascending, updated descending or relevance descending. Relevance requires q."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque nextCursor from same actor, route, query, filters and sort. Do not combine with after."
+          },
+          {
+            "name": "tagId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Match notes assigned this tag. Hidden tags never disclose inaccessible notes."
           }
         ]
       },
@@ -9838,6 +10318,336 @@
           }
         ]
       }
+    },
+    "/api/v1/search": {
+      "get": {
+        "operationId": "searchResources",
+        "description": "Search current readable note titles/content prefixes and collection names; no snippets, total counts or raw document content.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or missing access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Insufficient scope, disabled identity or forbidden operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource inaccessible or invitation invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Literal AND full-text terms, simple PostgreSQL dictionary."
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user favorite flag; omitted means any."
+          },
+          {
+            "name": "pinned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user pin flag; omitted means any."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "updated",
+                "relevance"
+              ],
+              "default": "relevance"
+            },
+            "description": "UUID ascending, name ascending, updated descending or relevance descending. Relevance requires q."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque nextCursor from same actor, route, query, filters and sort. Do not combine with after."
+          },
+          {
+            "name": "tagId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Match notes assigned this tag. Hidden tags never disclose inaccessible notes."
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "note",
+                "collection"
+              ],
+              "default": "all"
+            },
+            "description": "Resource kind; tagId cannot be combined with collection."
+          },
+          {
+            "name": "collectionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Restrict to direct children of visible collection."
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Include effectively archived resources."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Page size."
+          }
+        ]
+      },
+      "head": {
+        "operationId": "searchResourcesHead",
+        "description": "Same status and headers as GET, no body.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Invalid or missing access token"
+          },
+          "403": {
+            "description": "Insufficient scope, disabled identity or forbidden operation"
+          },
+          "404": {
+            "description": "Resource inaccessible or invitation invalid"
+          },
+          "503": {
+            "description": "Dependency unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Literal AND full-text terms, simple PostgreSQL dictionary."
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user favorite flag; omitted means any."
+          },
+          {
+            "name": "pinned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Filter by current user pin flag; omitted means any."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "name",
+                "updated",
+                "relevance"
+              ],
+              "default": "relevance"
+            },
+            "description": "UUID ascending, name ascending, updated descending or relevance descending. Relevance requires q."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "description": "Opaque nextCursor from same actor, route, query, filters and sort. Do not combine with after."
+          },
+          {
+            "name": "tagId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Match notes assigned this tag. Hidden tags never disclose inaccessible notes."
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "note",
+                "collection"
+              ],
+              "default": "all"
+            },
+            "description": "Resource kind; tagId cannot be combined with collection."
+          },
+          {
+            "name": "collectionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Restrict to direct children of visible collection."
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Include effectively archived resources."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Page size."
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -10519,11 +11329,19 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4096
           }
         },
         "required": [
           "items",
-          "nextAfter"
+          "nextAfter",
+          "nextCursor"
         ],
         "additionalProperties": false
       },
@@ -10627,11 +11445,19 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4096
           }
         },
         "required": [
           "items",
-          "nextAfter"
+          "nextAfter",
+          "nextCursor"
         ],
         "additionalProperties": false
       },
@@ -10845,11 +11671,19 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4096
           }
         },
         "required": [
           "items",
-          "nextAfter"
+          "nextAfter",
+          "nextCursor"
         ],
         "additionalProperties": false
       },
@@ -11985,6 +12819,221 @@
         },
         "required": [
           "expectedVersion"
+        ],
+        "additionalProperties": false
+      },
+      "NoteSearchResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "effectivelyArchived": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "permissions": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1023,
+            "description": "Effective permission bitmask; does not imply delegation authority."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "contentFormat": {
+            "type": "string",
+            "enum": [
+              "plain_text",
+              "markdown",
+              "rich_text"
+            ]
+          },
+          "contentSchemaVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "type": "string",
+            "const": "note"
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "ownerId",
+          "createdBy",
+          "parentId",
+          "version",
+          "archivedAt",
+          "effectivelyArchived",
+          "createdAt",
+          "updatedAt",
+          "permissions",
+          "title",
+          "contentFormat",
+          "contentSchemaVersion",
+          "kind",
+          "score"
+        ],
+        "additionalProperties": false
+      },
+      "CollectionSearchResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdBy": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "archivedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "effectivelyArchived": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "permissions": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1023,
+            "description": "Effective permission bitmask; does not imply delegation authority."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 8192
+          },
+          "kind": {
+            "type": "string",
+            "const": "collection"
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "ownerId",
+          "createdBy",
+          "parentId",
+          "version",
+          "archivedAt",
+          "effectivelyArchived",
+          "createdAt",
+          "updatedAt",
+          "permissions",
+          "name",
+          "description",
+          "kind",
+          "score"
+        ],
+        "additionalProperties": false
+      },
+      "SearchPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/NoteSearchResult"
+                },
+                {
+                  "$ref": "#/components/schemas/CollectionSearchResult"
+                }
+              ]
+            }
+          },
+          "nextAfter": {
+            "type": "null"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "items",
+          "nextAfter",
+          "nextCursor"
         ],
         "additionalProperties": false
       }
