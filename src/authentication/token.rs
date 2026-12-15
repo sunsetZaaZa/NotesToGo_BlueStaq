@@ -1,4 +1,5 @@
 use super::{Failure, Settings};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use jsonwebtoken::{Algorithm, DecodingKey, Header, Validation, decode, decode_header};
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -25,6 +26,13 @@ struct Claims {
 
 pub(super) fn header(token: &str) -> Result<Header, Failure> {
     if token.len() > 16384 || token.split('.').count() != 3 { return Err(Failure::Invalid); }
+    let encoded = token.split('.').next().ok_or(Failure::Invalid)?;
+    let bytes = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| Failure::Invalid)?;
+    let raw: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| Failure::Invalid)?;
+    let map = raw.as_object().ok_or(Failure::Invalid)?;
+    if ["crit", "b64", "jwk", "jku", "x5u", "x5c"].iter().any(|key| map.contains_key(*key)) {
+        return Err(Failure::Invalid);
+    }
     let header = decode_header(token).map_err(|_| Failure::Invalid)?;
     if header.alg != Algorithm::EdDSA || header.typ.as_deref() != Some("at+jwt") ||
         header.kid.as_ref().is_none_or(|k| k.is_empty() || k.len() > 128) {
