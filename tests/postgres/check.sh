@@ -6,8 +6,8 @@ migrator=$(cat /run/secrets/notes_migrator_password)
 identity=$(cat /run/secrets/rauthy_db_password)
 run() { local password=$1 user=$2 db=$3; shift 3; PGPASSWORD="$password" psql -X -q -v ON_ERROR_STOP=1 -h postgres -U "$user" -d "$db" "$@"; }
 run "$migrator" notes_migrator notes_service -f /tests/constraints.sql
-# NOTE-08 grants filtered reads and narrowly scoped collection and note functions only; raw DML denied.
-[[ $(run "$runtime" notes_runtime notes_service -Atc 'SELECT count(*) FROM public._sqlx_migrations WHERE success') == 19 ]]
+# NOTE-09 grants filtered reads and narrowly scoped collection and note functions only; raw DML denied.
+[[ $(run "$runtime" notes_runtime notes_service -Atc 'SELECT count(*) FROM public._sqlx_migrations WHERE success') == 21 ]]
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT NOT has_schema_privilege(current_user,'public','CREATE') AND NOT has_database_privilege(current_user,current_database(),'TEMP') AND has_table_privilege(current_user,'public.users','SELECT') AND NOT has_column_privilege(current_user,'public.users','enabled','UPDATE') AND NOT has_column_privilege(current_user,'public.users','subject','UPDATE') AND NOT has_table_privilege(current_user,'public.audit_events','SELECT,UPDATE,DELETE,TRUNCATE') AND NOT has_table_privilege(current_user,'public.resources','INSERT,UPDATE,DELETE,TRUNCATE')") == t ]]
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT NOT has_function_privilege(current_user,'public.valid_note_content(text,jsonb)','EXECUTE')") == t ]]
 expect_denied() { if run "$@" >/dev/null 2>&1; then echo 'Unexpected database access' >&2; exit 1; fi; }
@@ -42,3 +42,10 @@ expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.note_requ
 expect_denied "$runtime" notes_runtime notes_service -c 'UPDATE public.note_revisions SET title=title WHERE false'
 expect_denied "$runtime" notes_runtime notes_service -c 'DELETE FROM public.note_revisions WHERE false'
 expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.note_restore_revision(NULL,1,2,NULL,gen_random_uuid())'
+
+expect_denied "$runtime" notes_runtime notes_service -c 'SELECT * FROM public.shares'
+expect_denied "$runtime" notes_runtime notes_service -c 'UPDATE public.share_recipients SET permissions=1 WHERE false'
+expect_denied "$runtime" notes_runtime notes_service -c 'DELETE FROM public.shares WHERE false'
+expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.share_cascade(NULL,0,NULL)'
+expect_denied "$runtime" notes_runtime notes_service -c "SELECT public.share_mutate('create',NULL,'note',NULL,'[]',NULL,gen_random_uuid())"
+[[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT has_function_privilege(current_user,'public.share_mutate(text,uuid,text,bigint,jsonb,uuid,uuid)','EXECUTE') AND NOT has_table_privilege(current_user,'public.share_recipients','INSERT,UPDATE,DELETE,TRUNCATE') AND NOT has_table_privilege(current_user,'public.shares','INSERT,UPDATE,DELETE,TRUNCATE')") == t ]]
