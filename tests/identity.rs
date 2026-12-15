@@ -243,6 +243,17 @@ async fn all_application_routes_require_an_authenticated_actor() {
         ("PATCH",format!("/api/v1/shares/{id}/recipients/{id}")),("DELETE",format!("/api/v1/shares/{id}/recipients/{id}")),
         ("DELETE",format!("/api/v1/shares/{id}/grants/{id}/leave")),("GET",format!("/api/v1/shares/{id}/history")),
         ("GET","/api/v1/shared-with-me".into()),("GET","/api/v1/shared-by-me".into()),
+        ("GET","/api/v1/tags".into()),("POST","/api/v1/tags".into()),
+        ("PATCH",format!("/api/v1/tags/{id}")),("DELETE",format!("/api/v1/tags/{id}")),
+        ("GET",format!("/api/v1/notes/{id}/tags")),("POST",format!("/api/v1/notes/{id}/tags")),("DELETE",format!("/api/v1/notes/{id}/tags/{id}")),
+        ("PUT",format!("/api/v1/notes/{id}/favorite")),("DELETE",format!("/api/v1/notes/{id}/favorite")),
+        ("PUT",format!("/api/v1/notes/{id}/pin")),("DELETE",format!("/api/v1/notes/{id}/pin")),
+        ("PUT",format!("/api/v1/collections/{id}/favorite")),("DELETE",format!("/api/v1/collections/{id}/favorite")),
+        ("PUT",format!("/api/v1/collections/{id}/pin")),("DELETE",format!("/api/v1/collections/{id}/pin")),
+        ("GET","/api/v1/favorites".into()),("GET","/api/v1/pins".into()),
+        ("POST",format!("/api/v1/notes/{id}/archive")),("POST",format!("/api/v1/notes/{id}/unarchive")),
+        ("POST",format!("/api/v1/notes/{id}/duplicate")),("POST",format!("/api/v1/collections/{id}/duplicate")),
+        ("GET","/api/v1/trash".into()),("DELETE",format!("/api/v1/trash/{id}")),
         ("GET","/api/v1/users/me".into()),("PATCH","/api/v1/users/me".into()),
         ("GET","/api/v1/users/directory".into()),("GET","/api/v1/teams".into()),("POST","/api/v1/teams".into()),
         ("GET",format!("/api/v1/teams/{id}")),("PATCH",format!("/api/v1/teams/{id}")),("DELETE",format!("/api/v1/teams/{id}")),
@@ -666,5 +677,76 @@ async fn sharing_revoke_races_and_dormant_grants() {
     let child=api(&app,"GET",&child_path,&a,None,StatusCode::OK).await;assert_eq!(child["recipients"],json!([]));
     api(&app,"POST",&format!("{path}/restore"),&a,Some(json!({"expectedVersion":current+1,"confirmExposure":true})),StatusCode::OK).await;
     for t in [&b,&c] {api(&app,"GET",&path,t,None,StatusCode::NOT_FOUND).await;}
+    task.abort();pool.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable PostgreSQL; synthetic OIDC"]
+async fn organization_duplicate_archive_and_purge() {
+    use notes_service::database::{runtime_pool,schema_ready};
+    use sqlx::{Connection,PgConnection};
+    assert_eq!(std::env::var("NOTES_TEST_FRESH_DATABASE").as_deref(),Ok("1"));
+    let pool=runtime_pool().unwrap().unwrap();assert!(schema_ready(&pool).await);
+    let (mock,provider,task)=mock().await;let app=router_with_services(Some(pool.clone()),Some(provider));
+    let token=|sub:&str|{let mut c=claims(&mock.issuer);c["sub"]=json!(sub);signed(&c,"one","at+jwt",TEST_PRIVATE_1)};
+    let a=token("org-alice");let b=token("org-bob");let c=token("org-charlie");
+    let bob=api(&app,"GET","/api/v1/users/me",&b,None,StatusCode::OK).await["id"].clone();
+    let charlie=api(&app,"GET","/api/v1/users/me",&c,None,StatusCode::OK).await["id"].clone();
+    let root=api(&app,"POST","/api/v1/collections",&a,Some(json!({"name":"Organization"})),StatusCode::CREATED).await;
+    let root_id=root["id"].as_str().unwrap();let root_path=format!("/api/v1/collections/{root_id}");
+    let n=api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":"Organize","contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"original"},"collectionId":root_id})),StatusCode::CREATED).await;
+    let nid=n["id"].as_str().unwrap();let path=format!("/api/v1/notes/{nid}");
+    let tag=api(&app,"POST","/api/v1/tags",&a,Some(json!({"label":"Work"})),StatusCode::CREATED).await;
+    let tag_id=tag["id"].as_str().unwrap();let tag_path=format!("/api/v1/tags/{tag_id}");
+    api(&app,"POST","/api/v1/tags",&a,Some(json!({"label":"work"})),StatusCode::CONFLICT).await;
+    let private=api(&app,"POST","/api/v1/tags",&a,Some(json!({"label":"Private"})),StatusCode::CREATED).await;
+    let tag_route=format!("{path}/tags");
+    let changed=api(&app,"POST",&tag_route,&a,Some(json!({"tagId":tag_id,"expectedVersion":1})),StatusCode::OK).await;assert_eq!(changed["version"],2);
+    let share=api(&app,"POST",&format!("{root_path}/shares"),&a,Some(json!({"recipients":[{"userId":bob,"permissions":{"edit":true}}]})),StatusCode::CREATED).await;
+    let sp=format!("/api/v1/shares/{}",share["id"].as_str().unwrap());
+    assert_eq!(api(&app,"GET","/api/v1/tags",&b,None,StatusCode::OK).await["items"],json!([]));
+    assert_eq!(api(&app,"GET",&tag_route,&b,None,StatusCode::OK).await["items"][0]["id"],tag["id"]);
+    api(&app,"POST",&tag_route,&b,Some(json!({"tagId":private["id"],"expectedVersion":2})),StatusCode::NOT_FOUND).await;
+    api(&app,"PATCH",&tag_path,&b,Some(json!({"label":"Not yours"})),StatusCode::NOT_FOUND).await;
+    api(&app,"DELETE",&format!("{tag_route}/{tag_id}?expectedVersion=1"),&b,None,StatusCode::CONFLICT).await;
+    api(&app,"PUT",&format!("{path}/favorite"),&b,None,StatusCode::NO_CONTENT).await;
+    api(&app,"PUT",&format!("{root_path}/pin"),&b,None,StatusCode::NO_CONTENT).await;
+    assert_eq!(api(&app,"GET","/api/v1/favorites",&b,None,StatusCode::OK).await["items"][0]["id"],n["id"]);
+    assert_eq!(api(&app,"GET","/api/v1/favorites",&a,None,StatusCode::OK).await["items"],json!([]));
+    api(&app,"POST",&format!("{path}/duplicate"),&b,Some(json!({"expectedVersion":2})),StatusCode::FORBIDDEN).await;
+    api(&app,"PATCH",&format!("{sp}/recipients/{}",bob.as_str().unwrap()),&a,Some(json!({"expectedVersion":1,"permissions":{"edit":true,"duplicate":true}})),StatusCode::OK).await;
+    let copy=api(&app,"POST",&format!("{root_path}/duplicate"),&b,Some(json!({"expectedVersion":1})),StatusCode::CREATED).await;
+    assert_ne!(copy["id"],root["id"]);assert_eq!(copy["ownerId"],bob);assert_eq!(copy["version"],1);
+    let copy_path=format!("/api/v1/collections/{}",copy["id"].as_str().unwrap());
+    let children=api(&app,"GET",&format!("{copy_path}/notes"),&b,None,StatusCode::OK).await;
+    let copied_id=children["items"][0]["id"].as_str().unwrap();assert_ne!(copied_id,nid);
+    let copied=api(&app,"GET",&format!("/api/v1/notes/{copied_id}"),&b,None,StatusCode::OK).await;assert_eq!(copied["content"],n["content"]);assert_eq!(copied["version"],1);
+    api(&app,"GET",&copy_path,&a,None,StatusCode::NOT_FOUND).await;
+    api(&app,"GET",&copy_path,&c,None,StatusCode::NOT_FOUND).await;
+    let dest=api(&app,"POST","/api/v1/collections",&b,Some(json!({"name":"Shared destination"})),StatusCode::CREATED).await;
+    let dest_id=dest["id"].as_str().unwrap();
+    api(&app,"POST",&format!("/api/v1/collections/{dest_id}/shares"),&b,Some(json!({"recipients":[{"userId":charlie}]})),StatusCode::CREATED).await;
+    api(&app,"POST",&format!("{path}/duplicate"),&b,Some(json!({"expectedVersion":2,"destinationCollectionId":dest_id,"confirmExposure":true})),StatusCode::FORBIDDEN).await;
+    let archived=api(&app,"POST",&format!("{path}/archive"),&b,Some(json!({"expectedVersion":2})),StatusCode::OK).await;assert_eq!(archived["version"],3);
+    assert_eq!(api(&app,"GET","/api/v1/favorites",&b,None,StatusCode::OK).await["items"],json!([]));
+    api(&app,"POST",&format!("{path}/unarchive"),&a,Some(json!({"expectedVersion":3})),StatusCode::OK).await;
+    api(&app,"DELETE",&format!("{tag_route}/{tag_id}?expectedVersion=4"),&b,None,StatusCode::OK).await;
+    api(&app,"POST",&tag_route,&a,Some(json!({"tagId":tag_id,"expectedVersion":5})),StatusCode::OK).await;
+    api(&app,"DELETE",&tag_path,&a,None,StatusCode::NO_CONTENT).await;
+    assert_eq!(api(&app,"GET",&path,&a,None,StatusCode::OK).await["version"],7);
+    api(&app,"DELETE",&format!("{sp}?expectedVersion=2"),&a,None,StatusCode::NO_CONTENT).await;
+    assert_eq!(api(&app,"GET","/api/v1/favorites",&b,None,StatusCode::OK).await["items"],json!([]));
+    assert_eq!(api(&app,"GET","/api/v1/pins",&b,None,StatusCode::OK).await["items"],json!([]));
+    api(&app,"DELETE",&format!("{root_path}?expectedVersion=1"),&a,None,StatusCode::NO_CONTENT).await;
+    assert_eq!(api(&app,"GET","/api/v1/trash",&b,None,StatusCode::OK).await["items"],json!([]));
+    let trash=api(&app,"GET","/api/v1/trash?type=collection",&a,None,StatusCode::OK).await;assert_eq!(trash["items"][0]["id"],root["id"]);
+    let purge=format!("/api/v1/trash/{root_id}");
+    api(&app,"DELETE",&format!("{purge}?expectedVersion=2&confirm=true"),&b,None,StatusCode::NOT_FOUND).await;
+    api(&app,"DELETE",&format!("{purge}?expectedVersion=2&confirm=false"),&a,None,StatusCode::BAD_REQUEST).await;
+    api(&app,"DELETE",&format!("{purge}?expectedVersion=1&confirm=true"),&a,None,StatusCode::CONFLICT).await;
+    api(&app,"DELETE",&format!("{purge}?expectedVersion=2&confirm=true"),&a,None,StatusCode::NO_CONTENT).await;
+    let mut conn=PgConnection::connect(&std::env::var("NOTES_MIGRATION_DATABASE_URL").unwrap()).await.unwrap();
+    let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM public.note_revisions WHERE note_id=$1::uuid)").bind(nid).fetch_one(&mut conn).await.unwrap();assert!(!exists);
+    api(&app,"GET",&format!("/api/v1/notes/{copied_id}"),&b,None,StatusCode::OK).await;
     task.abort();pool.close().await;
 }
