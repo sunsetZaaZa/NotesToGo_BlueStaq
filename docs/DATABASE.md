@@ -104,7 +104,7 @@ Migrations 0015–0016 add guarded note mutations. Note creation and every versi
 
 ## NOTE-08 revision integrity and historical restoration
 
-0017 validates existing revision continuity and current-content agreement before installing deferred snapshot checks. It refuses an inconsistent upgrade instead of generating fictional historical content. Constraint triggers use indexed lookups for latest and predecessor snapshots and run at transaction completion. Runtime has no raw revision mutation privileges. 0018 adds a narrow historical restore function with read/edit/history authorization; search text is recalculated by Rust, restored_from_version is stored, and ACL, hierarchy and lifecycle are not modified. Managed attachments remain deferred. 0019 replaces existing version guards with equivalent checks carrying expected/current version numbers for authorized conflicts. Earlier migrations are unchanged. See [REVISIONS.md](REVISIONS.md).
+0017 validates existing revision continuity and current-content agreement before installing deferred snapshot checks. It refuses an inconsistent upgrade instead of generating fictional historical content. Constraint triggers use indexed lookups for latest and predecessor snapshots and run at transaction completion. Runtime has no raw revision mutation privileges. 0018 adds a narrow historical restore function with read/edit/history authorization; search text is recalculated by Rust, restored_from_version is stored, and ACL, hierarchy and lifecycle are not modified. NOTE-12 extends this function to restore retained managed attachments. 0019 replaces existing version guards with equivalent checks carrying expected/current version numbers for authorized conflicts. Earlier migrations are unchanged. See [REVISIONS.md](REVISIONS.md).
 
 ## NOTE-09 share projections and mutations
 
@@ -112,8 +112,12 @@ Migrations 0015–0016 add guarded note mutations. Note creation and every versi
 
 ## NOTE-10 organization and purge
 
-Runtime may execute scoped tag, preference, duplicate, archive and trash functions, but cannot read/write organization tables directly. Note tag assignment/removal and archive changes version and snapshot content. Purge deletes dependent rows, including revisions and revoked grant lineage, under the ACL transaction lock; audit metadata survives. Attachment-bearing purges/duplicates fail closed pending NOTE-12. See [ORGANIZATION.md](ORGANIZATION.md).
+Runtime may execute scoped tag, preference, duplicate, archive and trash functions, but cannot read/write organization tables directly. Note tag assignment/removal and archive changes version and snapshot content. Purge deletes dependent rows, including revisions and revoked grant lineage, under the ACL transaction lock; audit metadata survives. NOTE-12 extends purge and duplicate to manage immutable attachment references. See [ORGANIZATION.md](ORGANIZATION.md).
 
 ## NOTE-11 search
 
 Migration 0025 adds a GIN index over collection names using the simple dictionary and an actor-scoped search/list projection. Existing note vectors are reused, and no raw access to tag or preference tables is granted. Ranking occurs after current ACL filtering. No historical content indexing or snippets. The 128 KiB derived-text limit remains. See [SEARCH.md](SEARCH.md) for SQL planning fixture and test instructions.
+
+### NOTE-12 attachment storage
+
+0026 reserves quota and hides staged uploads, publishes only after current edit/version checks, and provides narrow metadata and cleanup functions. 0027 derives note-scoped attachment references for each revision, rather than copying the preceding revision's links, and restores only valid retained references. 0028 rewrites current attachment references on duplication and queues physical cleanup after the final logical reference is removed. Object keys may be shared across independently authorized logical attachments; they are immutable, never reused, and charged logically per owner. All mutations use the existing ACL lock. Runtime cannot read or modify raw attachment tables. See [ATTACHMENTS.md](ATTACHMENTS.md).

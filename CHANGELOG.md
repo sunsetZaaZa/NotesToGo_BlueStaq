@@ -1,5 +1,11 @@
 # Changelog
 
+## NOTE-12 candidate (unqualified)
+
+- Add streaming multipart upload, verified download, metadata, removal and private persistent local storage.
+- Add quota reservation, authorization recheck, immutable revision references, logical duplication and durable cleanup queue.
+- Add attachment lifecycle regression tests and API documentation; live runtime and crash qualification remain pending.
+
 ## NOTE-11 candidate (unqualified)
 
 - Add current-ACL PostgreSQL full-text search for all note formats and collection names; reuse GIN note vector and add collection expression index.

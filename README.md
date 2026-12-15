@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-11 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
+**NOTE-12 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. Local attachment upload/download, revision references, logical duplication and durable cleanup are now implemented as candidates. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -27,6 +27,8 @@ Add personal project notes here.
 - [NOTE-06 report](docs/implementation/NOTE-06.md)
 - [NOTE-07 report](docs/implementation/NOTE-07.md)
 - [NOTE-08 report](docs/implementation/NOTE-08.md)
+- [NOTE-12 report](docs/implementation/NOTE-12.md)
+- [Attachment API and durable storage](docs/ATTACHMENTS.md)
 - [NOTE-11 report](docs/implementation/NOTE-11.md)
 - [Search and pagination API](docs/SEARCH.md)
 - [NOTE-10 report](docs/implementation/NOTE-10.md)
@@ -47,6 +49,9 @@ Exact direct dependency pins are in `Cargo.toml`; full transitive versions requi
 
 | Library | Version | Use |
 |---|---|---|
+| sha2 | 0.10.9 | SHA-256 attachment integrity |
+| tokio-util | 0.7.18 | Streaming download file reader |
+| fs2 | 0.4.3 | Exclusive local storage lock |
 | pulldown-cmark | 0.13.4 | CommonMark/GFM text extraction and link validation; no HTML rendering |
 | Axum | 0.8.9 | HTTP routes, middleware and JSON responses |
 | Tokio | 1.50.0 | Async runtime, sockets and shutdown signals |
@@ -68,7 +73,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-11-search Notes_Service_NOTE-11.bundle notes-service
+git clone -b feature/NOTE-12-attachments Notes_Service_NOTE-12.bundle notes-service
 cd notes-service
 ```
 
@@ -124,13 +129,13 @@ docker compose logs api
 
 The generator creates seven random local secrets without printing or overwriting their contents. `db-bootstrap` provisions isolated databases and role-specific URL volumes; `migrate` applies embedded migrations with the migrator credential and exits; the API starts only after that succeeds. Restrict access to the `secrets` directory with OS permissions (on Windows set appropriate ACLs); do not commit it. Compose exposes the API only on host loopback and does not publish PostgreSQL. The API container healthcheck uses liveness. Readiness returns 200 when the database migration ledger and OIDC signing keys are available; `IDENTITY_NOT_READY` indicates missing identity configuration or unavailable keys; `DATABASE_NOT_READY` indicates missing database configuration, failure or ledger mismatch. Rauthy and Mailpit are exposed only on host loopback ports 8081 and 8025. See the identity setup below. The PostgreSQL bootstrap password is only used at initial database initialization; changing the file does not rotate an existing database password.
 
-Stop with `docker compose down` (named DB volume retained). **Do not run `docker compose down -v` unless intentionally destroying development data.** Production TLS, application authorization and persistent attachment handling are subsequent PRs. Cloud VM installation uses the same Compose skeleton, but it is not yet a production deployment or Internet-facing service.
+Stop with `docker compose down` (named DB volume retained). **Do not run `docker compose down -v` unless intentionally destroying development data.** Production TLS remains outstanding; the attachment volume is now persistent. Cloud VM installation uses the same Compose skeleton, but it is not yet a production deployment or Internet-facing service.
 
 ## Configuration
 
 | Name | Default | Meaning |
 |---|---|---|
-| `NOTES_ENV` | none | Must be `development` at NOTE-11; otherwise startup fails |
+| `NOTES_ENV` | none | Must be `development` at NOTE-12; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
@@ -323,8 +328,8 @@ Archive and unarchive collections and restore deleted collections/notes using th
 - Tags are case-normalized with PostgreSQL `lower(btrim(label))` using the database collation, not universal Unicode case folding. Tag ownership is immutable. An editor can use a same-owner tag only if already visible on a readable note; arbitrary tag UUID guesses cannot reveal the private tag directory. The owner alone creates/renames/deletes tags. Assignment/removal changes the note version and writes a content snapshot; history restoration does not restore tags. Label rename changes tag metadata without rewriting note history. Tag deletion removes links and versions all affected notes (including trash). No assignment change means no new version.
 - Favorites and pins are independent per-user flags, not sharing grants. PUT and DELETE are idempotent settings, with no note version change. Listings filter current ACL and effective archive state; trash or revoked access hides entries. Unsetting both flags removes the preference row; purge removes all preferences. A later independent legitimate access grant may reveal an old preference. No private names are included for inaccessible resources. Integrated list/search filters are available; see SEARCH.md.
 - Archive hides normal listings, not direct read access; a collection's archive state applies to descendants. Trash hides the content from all normal access. Restore is owner-only with valid parent and exposure revalidation; earlier deletion batches remain trashed. Note archive/unarchive snapshots maintain revision integrity.
-- Duplication requires read+duplicate on every included live resource, rejects attachment-bearing notes until NOTE-12, and is atomic under the shared ACL lock. The new tree belongs to the caller, starts at version 1, preserves current title/content/description and own archive flags, and excludes deleted subtrees, tags, favorites, pins, prior revisions and source shares. Existing internal links are content, not rewritten or permissions. Root source version is checked; the entire subtree is read consistently during the transaction, not pinned to an earlier client-side descendant snapshot. Maximum 10,000 resources and existing depth limits. Destination must belong to caller and be active/unarchived. A non-owner cannot duplicate directly into a shared destination; an owner must explicitly confirm inherited exposure. Granting duplicate authorizes a separate caller-owned copy that can later be shared by that copy's owner; it does not grant resharing of the original. Do not enable duplicate if that distribution is unwanted.
-- Purge is irreversible within the service. It requires current version, explicit `confirm=true`, owner and a wholly deleted subtree; it permanently deletes every descendant, including older deletion batches, unlike restore. Remove only the intended subtree; select a child if a smaller purge is wanted. Independent surviving grants are unaffected; dependent revoked lineage edges are removed with audit events to avoid dangling foreign keys. Audit IDs and metadata survive purge; backups may still contain content. No scheduled purge. Attachment-bearing resources are rejected until durable storage cleanup is implemented; no orphaned files are created.
+- Duplication requires read+duplicate on every included live resource, copies current referenced attachments with new IDs, and is atomic under the shared ACL lock. The new tree belongs to the caller, starts at version 1, preserves current title/content/description and own archive flags, and excludes deleted subtrees, tags, favorites, pins, prior revisions and source shares. Internal note links are not rewritten or permissions; managed attachment IDs are rewritten in duplicated content. Root source version is checked; the entire subtree is read consistently during the transaction, not pinned to an earlier client-side descendant snapshot. Maximum 10,000 resources and existing depth limits. Destination must belong to caller and be active/unarchived. A non-owner cannot duplicate directly into a shared destination; an owner must explicitly confirm inherited exposure. Granting duplicate authorizes a separate caller-owned copy that can later be shared by that copy's owner; it does not grant resharing of the original. Do not enable duplicate if that distribution is unwanted.
+- Purge is irreversible within the service. It requires current version, explicit `confirm=true`, owner and a wholly deleted subtree; it permanently deletes every descendant, including older deletion batches, unlike restore. Remove only the intended subtree; select a child if a smaller purge is wanted. Independent surviving grants are unaffected; dependent revoked lineage edges are removed with audit events to avoid dangling foreign keys. Audit IDs and metadata survive purge; backups may still contain content. No scheduled purge. Attachment purge enqueues cleanup of unreferenced immutable files; retained independent copies remain valid.
 
 ### Organization cURL examples (Bash)
 
@@ -390,7 +395,7 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-11 extends the NOTE-10 candidate branch. None of `note-01` through `note-11` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-12 extends the NOTE-11 candidate branch. None of `note-01` through `note-12` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 
@@ -406,3 +411,17 @@ curl -fsS -G "$BASE_URL/api/v1/notes" -H "Authorization: Bearer $ACCESS_TOKEN" -
 ```
 
 For PowerShell use `curl.exe` with the same arguments. For Postman/Bruno use GET, bearer access token and query parameters; import `docs/openapi.json`. Search uses the existing 128 KiB extracted-text prefix, plus note titles and collection names; text beyond the prefix may not match. No runtime or performance results have been established.
+
+## Attachments and durable local storage (NOTE-12)
+
+Set `NOTES_STORAGE_ROOT` to a dedicated private local directory (native default `data/attachments`); the Compose API uses the persistent `attachment_data` volume. File max 25 MiB; owner logical quota 1 GiB including retained historical references and staged reservations. Files are immutable and opaque; uploads require a current note version and editing authority, and downloads require current access. See [ATTACHMENTS.md](docs/ATTACHMENTS.md) for each endpoint, input/response schema, recovery behavior, Markdown/rich-text reference syntax, security constraints and additional cURL, PowerShell, Postman and Bruno instructions.
+
+```bash
+curl -fsS -X POST "$BASE_URL/api/v1/notes/$NOTE_ID/attachments?expectedVersion=$V" -H "Authorization: Bearer $ACCESS_TOKEN" -F 'file=@sample.txt'
+curl -fsS "$BASE_URL/api/v1/notes/$NOTE_ID/attachments" -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -fsS "$BASE_URL/api/v1/attachments/$ATTACHMENT_ID" -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -fsS "$BASE_URL/api/v1/attachments/$ATTACHMENT_ID/content" -H "Authorization: Bearer $ACCESS_TOKEN" -o downloaded.txt
+curl -fsS -X DELETE "$BASE_URL/api/v1/attachments/$ATTACHMENT_ID?expectedVersion=$V" -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+Refresh the note version after upload/removal; remove current content references before deleting an attachment. Do not expose the storage volume or treat file MIME as trusted. Back up DB, Rauthy and attachment volumes together. Runtime and cross-platform qualification are pending; do not use this development deployment with sensitive production data.
