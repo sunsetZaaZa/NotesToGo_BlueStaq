@@ -40,7 +40,6 @@ Exact direct dependency pins are in `Cargo.toml`; full transitive versions requi
 | Serde JSON | 1.0.149 | JSON payload parsing and assertions |
 | Tower (test) | 0.5.3 | In-process router tests |
 | SQLx | 0.8.6 | Async PostgreSQL pool, typed dynamic queries, embedded migrations and Rustls TLS |
-
 | base64 | 0.22.1 | Strict JOSE header decoding |
 | jsonwebtoken | 9.3.1 | Ed25519 JWT signature and claims verification |
 | reqwest | 0.12.28 | OIDC discovery and JWKS requests using Rustls |

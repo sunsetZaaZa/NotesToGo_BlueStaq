@@ -1,5 +1,12 @@
 # Changelog
 
+## NOTE-03 candidate (unqualified)
+
+- Introduce Rauthy development Compose integration with private PostgreSQL credentials and Mailpit.
+- Verify user JWT access tokens with bounded discovery/JWKS cache; add identity probe and browser PKCE helper.
+- Add signed-token regression tests and real-provider readiness/outage checks; runtime qualification blocked by missing Rust, Cargo, Docker and PostgreSQL.
+- Preserve granular commit history and user-owned README notes.
+
 ## Unreleased | NOTE-02 database candidate
 
 - Introduce eight SQLx migrations covering identities, teams, resource catalog, notes, revisions, sharing, audit, organization and attachments.
