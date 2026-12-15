@@ -6,12 +6,12 @@ rust-version = "1.95"
 publish = false
 
 [dependencies]
-axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio", "query"] }
 tokio = { version = "=1.50.0", features = ["macros", "rt-multi-thread", "net", "signal", "time", "sync"] }
 serde = { version = "=1.0.228", features = ["derive"] }
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["fmt", "std", "json"] }
-uuid = { version = "=1.20.0", features = ["v4"] }
+uuid = { version = "=1.20.0", features = ["v4", "serde"] }
 
 sqlx = { version = "=0.8.6", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "migrate", "macros", "uuid", "json"] }
 
