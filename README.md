@@ -122,7 +122,7 @@ Stop with `docker compose down` (named DB volume retained). **Do not run `docker
 
 | Name | Default | Meaning |
 |---|---|---|
-| `NOTES_ENV` | none | Must be `development` at NOTE-06; otherwise startup fails |
+| `NOTES_ENV` | none | Must be `development` at NOTE-07; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
@@ -211,7 +211,7 @@ curl -fsS -X POST "$BASE_URL/api/v1/notes/$NOTE_ID/restore" -H "Authorization: B
 For PowerShell use `curl.exe` with JSON files (`--data-binary '@payload.json'`); Postman and Bruno can use Bearer Auth and the JSON above or import [OpenAPI](docs/openapi.json). Runtime qualification is pending.
 
 
-Collection-specific errors: 412 `EXPOSURE_CONFIRMATION_REQUIRED`, 422 `INVALID_HIERARCHY`; regular errors and security rules apply. Collection duplication, owner trash listing/purge and note CRUD are deferred to their planned PRs.
+Collection-specific errors: 412 `EXPOSURE_CONFIRMATION_REQUIRED`, 422 `INVALID_HIERARCHY`; regular errors and security rules apply. Collection and note duplication, owner trash listing/purge and note archive operations are deferred to their planned PRs.
 
 For example, with a short-lived access token:
 
@@ -274,7 +274,7 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-06 extends the NOTE-05 candidate branch. None of `note-01` through `note-06` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-07 extends the NOTE-06 candidate branch. None of `note-01` through `note-07` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 
