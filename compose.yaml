@@ -1,4 +1,4 @@
-# NOTE-02 development candidate. Not a production deployment.
+# NOTE-03 development candidate. Not a production deployment.
 services:
   api:
     build: .
@@ -7,6 +7,11 @@ services:
       NOTES_BIND: 0.0.0.0:8080
       NOTES_ALLOW_NON_LOOPBACK: "true"
       NOTES_DATABASE_URL_FILE: /db-secret/url
+      NOTES_OIDC_ISSUER: http://localhost:8081/auth/v1/
+      NOTES_OIDC_DEV_TRANSPORT: http://rauthy:8080/auth/v1/
+      NOTES_OIDC_AUDIENCE: notes-cli
+      NOTES_OIDC_CLIENT: notes-cli
+      NOTES_OIDC_SCOPE: openid
     volumes:
       - runtime_secret:/db-secret:ro
     depends_on:
@@ -14,7 +19,7 @@ services:
         condition: service_completed_successfully
     ports:
       - "127.0.0.1:${NOTES_HOST_PORT:-8080}:8080"
-    networks: [edge, private]
+    networks: [edge, private, identity]
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -26,6 +31,44 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+  rauthy-config:
+    image: postgres:17.12-bookworm
+    user: "0:0"
+    entrypoint: ["/bin/bash", "/bootstrap/configure.sh"]
+    network_mode: none
+    secrets: [rauthy_db_password, rauthy_raft_secret, rauthy_api_secret, rauthy_encryption_key]
+    volumes:
+      - ./infrastructure/rauthy:/bootstrap:ro
+      - rauthy_config:/config
+      - rauthy_data:/data
+    restart: "no"
+  rauthy:
+    image: ghcr.io/sebadob/rauthy:0.38.3
+    command: ["serve", "-c", "/config/config.toml"]
+    user: "10001:10001"
+    volumes:
+      - rauthy_config:/config:ro
+      - rauthy_data:/app/data
+      - ./infrastructure/rauthy/bootstrap:/app/bootstrap:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+      rauthy-config:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    networks: [identity, private, mail]
+    ports:
+      - "127.0.0.1:8081:8080"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+  mailpit:
+    image: axllent/mailpit:v1.27.0
+    networks: [mail]
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: "no"
   postgres:
     image: postgres:17.12-bookworm
     environment:
@@ -78,10 +121,16 @@ networks:
   edge:
   private:
     internal: true
+  identity:
+    internal: true
+  mail:
+    internal: true
 volumes:
   postgres_data:
   runtime_secret:
   migrator_secret:
+  rauthy_config:
+  rauthy_data:
 secrets:
   postgres_bootstrap_password:
     file: ./secrets/postgres_bootstrap_password
@@ -91,3 +140,9 @@ secrets:
     file: ./secrets/notes_migrator_password
   rauthy_db_password:
     file: ./secrets/rauthy_db_password
+  rauthy_raft_secret:
+    file: ./secrets/rauthy_raft_secret
+  rauthy_api_secret:
+    file: ./secrets/rauthy_api_secret
+  rauthy_encryption_key:
+    file: ./secrets/rauthy_encryption_key
