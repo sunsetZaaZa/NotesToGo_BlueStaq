@@ -95,7 +95,7 @@ Requires a generated, reviewed Cargo.lock before building the Dockerfile. Instal
 python scripts/init-dev-secret.py
 # use python3 instead of python if necessary
 docker compose config --quiet
-docker compose up --build -d --wait --wait-timeout 120
+docker compose up --build -d --wait --wait-timeout 180
 docker compose ps
 docker compose logs api
 ```

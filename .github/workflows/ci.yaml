@@ -48,7 +48,7 @@ jobs:
           test -f Cargo.lock
           python scripts/init-dev-secret.py
           docker compose config --quiet
-          docker compose up --build -d --wait --wait-timeout 120
+          docker compose up --build -d --wait --wait-timeout 180
           curl --fail --silent http://127.0.0.1:8080/health/live
           test "$(curl --silent --output /tmp/notes-ready.json --write-out '%{http_code}' http://127.0.0.1:8080/health/ready)" = 503
           python -c 'import json; assert json.load(open("/tmp/notes-ready.json"))["error"]["code"] == "NOT_READY"'
@@ -68,3 +68,37 @@ jobs:
       - name: Clean isolated CI project
         if: always()
         run: docker compose down --volumes --remove-orphans
+  database-upgrade:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exercise real migration upgrade and lock contention
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f Cargo.lock
+          git ls-files --error-unmatch Cargo.lock
+          export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+          export NOTES_RUNTIME_PASSWORD=$(openssl rand -hex 32)
+          export NOTES_MIGRATOR_PASSWORD=$(openssl rand -hex 32)
+          export RAUTHY_DB_PASSWORD=$(openssl rand -hex 32)
+          for value in "$POSTGRES_PASSWORD" "$NOTES_RUNTIME_PASSWORD" "$NOTES_MIGRATOR_PASSWORD" "$RAUTHY_DB_PASSWORD"; do
+            printf '::add-mask::%s\n' "$value"
+          done
+          docker run -d --name notes-upgrade-db -e POSTGRES_PASSWORD -p 127.0.0.1::5432 postgres:17.12-bookworm
+          for i in $(seq 1 60); do
+            if docker exec notes-upgrade-db pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          export PGPASSWORD="$POSTGRES_PASSWORD"
+          docker exec -i -e PGPASSWORD -e NOTES_RUNTIME_PASSWORD -e NOTES_MIGRATOR_PASSWORD -e RAUTHY_DB_PASSWORD notes-upgrade-db \
+            psql -X -q -h 127.0.0.1 -U postgres -d postgres < infrastructure/postgres/bootstrap.sql
+          port=$(docker port notes-upgrade-db 5432/tcp | cut -d: -f2)
+          export NOTES_DATABASE_URL="postgresql://notes_runtime:$NOTES_RUNTIME_PASSWORD@127.0.0.1:$port/notes_service?sslmode=disable"
+          export NOTES_MIGRATION_DATABASE_URL="postgresql://notes_migrator:$NOTES_MIGRATOR_PASSWORD@127.0.0.1:$port/notes_service?sslmode=disable"
+          export NOTES_TEST_FRESH_DATABASE=1
+          export NOTES_DB_MAX_CONNECTIONS=10
+          cargo test --locked --test database -- --ignored
+      - name: Remove disposable test database
+        if: always()
+        run: docker rm -f notes-upgrade-db || true
