@@ -1,6 +1,8 @@
 FROM rust:1.95.0-bookworm AS build
 WORKDIR /build
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY build.rs ./
+COPY migrations ./migrations
 COPY src ./src
 RUN cargo build --release --locked
 

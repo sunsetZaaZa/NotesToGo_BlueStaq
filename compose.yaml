@@ -1,4 +1,4 @@
-# NOTE-01 development skeleton. Not a production deployment.
+# NOTE-02 development candidate. Not a production deployment.
 services:
   api:
     build: .
@@ -6,6 +6,12 @@ services:
       NOTES_ENV: development
       NOTES_BIND: 0.0.0.0:8080
       NOTES_ALLOW_NON_LOOPBACK: "true"
+      NOTES_DATABASE_URL_FILE: /db-secret/url
+    volumes:
+      - runtime_secret:/db-secret:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:${NOTES_HOST_PORT:-8080}:8080"
     networks: [edge, private]
@@ -32,16 +38,55 @@ services:
     networks: [private]
     restart: "no"
     healthcheck:
-      test: [CMD, pg_isready, -U, postgres, -d, postgres]
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, postgres]
       interval: 10s
       timeout: 3s
       retries: 5
+  db-bootstrap:
+    image: postgres:17.12-bookworm
+    user: "0:0"
+    entrypoint: ["/bin/bash", "/bootstrap/bootstrap.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [private]
+    secrets: [postgres_bootstrap_password, notes_runtime_password, notes_migrator_password, rauthy_db_password]
+    volumes:
+      - ./infrastructure/postgres:/bootstrap:ro
+      - runtime_secret:/runtime-secret
+      - migrator_secret:/migrator-secret
+    restart: "no"
+  migrate:
+    build: .
+    command: ["--migrate"]
+    environment:
+      NOTES_ENV: development
+      NOTES_MIGRATION_DATABASE_URL_FILE: /db-secret/url
+    volumes:
+      - migrator_secret:/db-secret:ro
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+    networks: [private]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
 networks:
   edge:
   private:
     internal: true
 volumes:
   postgres_data:
+  runtime_secret:
+  migrator_secret:
 secrets:
   postgres_bootstrap_password:
     file: ./secrets/postgres_bootstrap_password
+  notes_runtime_password:
+    file: ./secrets/notes_runtime_password
+  notes_migrator_password:
+    file: ./secrets/notes_migrator_password
+  rauthy_db_password:
+    file: ./secrets/rauthy_db_password

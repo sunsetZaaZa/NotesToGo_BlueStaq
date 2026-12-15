@@ -5,3 +5,7 @@
 !src/
 !src/**
 !Dockerfile
+
+!build.rs
+!migrations/
+!migrations/**
