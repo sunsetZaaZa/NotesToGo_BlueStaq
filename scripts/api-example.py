@@ -33,7 +33,7 @@ def call(method, path, token=None, *, base='http://127.0.0.1:8080', query=None, 
     url=base_url(base)+path+('?' + urlencode(query) if query else '')
     if not path.startswith('/') or path.startswith('//') or '?' in path or '#' in path: raise ValueError('Invalid path')
     with tempfile.TemporaryDirectory(prefix='notes-api-') as d:
-        out=Path(d)/'response'; cmd=['curl','--disable','--config','-','--silent','--show-error','--max-time','150','--output',str(out),'--write-out','%{http_code}']
+        out=Path(d)/'response'; cmd=['curl','--disable','--config','-','--globoff','--silent','--show-error','--max-time','150','--output',str(out),'--write-out','%{http_code}']
         cmd+=['--head'] if method=='HEAD' else ['--request',method]
         cfg=curl_config_line('url',url)
         if token: cfg+=curl_config_line('header','Authorization: Bearer '+token)
@@ -52,7 +52,7 @@ def call(method, path, token=None, *, base='http://127.0.0.1:8080', query=None, 
         return int(result.stdout), b'' if method=='HEAD' else out.read_bytes()
 
 
-def run_example(ident, values, token, base, body_file=None, allow_write=False, expected=None, unauthenticated=False):
+def run_example(ident, values, token, base, body_file=None, allow_write=False, expected=None, unauthenticated=False, extra_query=None):
     op=OPS[ident]
     if op['method'] not in ('GET','HEAD') and not allow_write: raise ValueError('Explicit --allow-write required; use disposable data')
     if op['authenticated'] and not token and not unauthenticated: raise ValueError('Set NOTES_ACCESS_TOKEN in your local environment')
@@ -62,6 +62,7 @@ def run_example(ident, values, token, base, body_file=None, allow_write=False, e
         return v
     def replace(text, encode=False): return PLACEHOLDER.sub(lambda m:quote(value(m[1]),safe='') if encode else value(m[1]),text)
     path=replace(op['path'],True); query={k:replace(v) for k,v in op['query'].items()}
+    query.update(extra_query or {})
     if body_file:
         if op['body'] is None: raise ValueError('Operation does not accept JSON')
         body=json.loads(Path(body_file).read_text(encoding='utf-8-sig'))
@@ -77,16 +78,17 @@ def run_example(ident, values, token, base, body_file=None, allow_write=False, e
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('operation',choices=OPS);parser.add_argument('--set',action='append',default=[],metavar='NAME=VALUE');parser.add_argument('--body-file');parser.add_argument('--allow-write',action='store_true');parser.add_argument('--expect',type=int,action='append');parser.add_argument('--unauthenticated',action='store_true');parser.add_argument('--output',help='Write response bytes to a NEW file; use for downloads.');args=parser.parse_args()
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('operation',choices=OPS);parser.add_argument('--set',action='append',default=[],metavar='NAME=VALUE');parser.add_argument('--body-file');parser.add_argument('--query',action='append',default=[],metavar='NAME=VALUE',help='Add or override a documented query parameter');parser.add_argument('--allow-write',action='store_true');parser.add_argument('--expect',type=int,action='append');parser.add_argument('--unauthenticated',action='store_true');parser.add_argument('--output',help='Write response bytes to a NEW file; use for downloads.');args=parser.parse_args()
     values={'asset':'init.js','query':'database'}
     try:
         for item in args.set:
             k,v=item.split('=',1);values[k]=v
         token=os.environ.get('NOTES_ACCESS_TOKEN');base=os.environ.get('NOTES_BASE_URL','http://127.0.0.1:8080')
-        status,data=run_example(args.operation,values,token,base,args.body_file,args.allow_write,args.expect,args.unauthenticated)
+        status,data=run_example(args.operation,values,token,base,args.body_file,args.allow_write,args.expect,args.unauthenticated,dict(item.split('=',1) for item in args.query))
         print(f'HTTP {status}',file=__import__('sys').stderr)
         if args.output:
-            with open(args.output,'xb') as f:f.write(data)
+            fd=os.open(args.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+            with os.fdopen(fd,'wb') as f:f.write(data)
         elif args.operation=='downloadAttachment': print('Binary response omitted; use --output to save it.')
         elif args.operation=='createInvitation': print('Invitation response withheld (contains one-time token); use --output with a private file or a trusted interactive client.')
         elif data: print(data.decode('utf-8',errors='replace'))
