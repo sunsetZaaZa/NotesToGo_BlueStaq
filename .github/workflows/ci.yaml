@@ -20,6 +20,8 @@ jobs:
       - run: python -m pip install -r scripts/api-client-test-requirements.txt
       - run: python scripts/generate-api-clients.py --check
       - run: python scripts/test-api-clients.py
+      - run: python scripts/test-api-tests.py
+      - run: python scripts/test-stand-up.py
       - run: python scripts/test-backup-restore.py
       - run: python scripts/test-production-preflight.py
       - run: python scripts/test-readme-guard.py
