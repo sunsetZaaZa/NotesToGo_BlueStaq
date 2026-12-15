@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-04 implementation candidate (qualification blocked).** Rauthy/OIDC validation, local profiles, team administration and single-use invitations are present alongside the PostgreSQL foundation. Resource authorization and note CRUD remain subsequent PRs. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
+**NOTE-05 implementation candidate (qualification blocked).** Rauthy/OIDC validation, local profiles, team administration, single-use invitations and central resource authorization with read-side PostgreSQL RLS are present. No resource REST routes or content writes until NOTE-06/07. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -23,6 +23,8 @@ Add personal project notes here.
 - [NOTE-02 report](docs/implementation/NOTE-02.md)
 - [NOTE-03 report](docs/implementation/NOTE-03.md)
 - [NOTE-04 report](docs/implementation/NOTE-04.md)
+- [NOTE-05 report](docs/implementation/NOTE-05.md)
+- [Resource authorization and RLS](docs/AUTHORIZATION.md)
 - [Profiles, teams and invitations: complete API contracts and examples](docs/ACCOUNTS.md)
 - [Rauthy setup and identity tests](docs/IDENTITY.md)
 - [Database setup and schema](docs/DATABASE.md)
@@ -53,7 +55,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-04-users-teams Notes_Service_NOTE-04.bundle notes-service
+git clone -b feature/NOTE-05-authorization Notes_Service_NOTE-05.bundle notes-service
 cd notes-service
 ```
 
@@ -115,7 +117,7 @@ Stop with `docker compose down` (named DB volume retained). **Do not run `docker
 
 | Name | Default | Meaning |
 |---|---|---|
-| `NOTES_ENV` | none | Must be `development` at NOTE-04; otherwise startup fails |
+| `NOTES_ENV` | none | Must be `development` at NOTE-05; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
@@ -221,7 +223,7 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-04 extends the NOTE-03 candidate branch. None of `note-01` through `note-04` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-05 extends the NOTE-04 candidate branch. None of `note-01` through `note-05` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 

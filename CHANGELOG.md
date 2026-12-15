@@ -1,5 +1,11 @@
 # Changelog
 
+## NOTE-05 candidate (unqualified)
+
+- Add central bounded ACL evaluator, one-source delegation checks, parent redaction and typed Rust guards.
+- Enable resource/content RLS, restrict raw hierarchy and sharing records, deny all content writes.
+- Bind local actors transaction-locally after identity and lock checks; add real PostgreSQL RLS and pool isolation fixtures (not executed here).
+
 ## NOTE-04 candidate (unqualified)
 
 - Provision local profiles by immutable Rauthy identity; add scoped directory and versioned preference updates.
