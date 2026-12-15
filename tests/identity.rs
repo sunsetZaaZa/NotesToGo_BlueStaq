@@ -222,3 +222,20 @@ async fn users_teams_invites_and_isolation() {
     api(&app,"DELETE",&path,&a,Some(json!({"expectedVersion":5})),StatusCode::NO_CONTENT).await;
     task.abort();pool.close().await;
 }
+
+#[tokio::test]
+async fn all_application_routes_require_an_authenticated_actor() {
+    let app=router_with_services(None,None);
+    let id="00000000-0000-0000-0000-000000000001";
+    for (method,path) in [
+        ("GET","/api/v1/users/me".into()),("PATCH","/api/v1/users/me".into()),
+        ("GET","/api/v1/users/directory".into()),("GET","/api/v1/teams".into()),("POST","/api/v1/teams".into()),
+        ("GET",format!("/api/v1/teams/{id}")),("PATCH",format!("/api/v1/teams/{id}")),("DELETE",format!("/api/v1/teams/{id}")),
+        ("GET",format!("/api/v1/teams/{id}/members")),("PATCH",format!("/api/v1/teams/{id}/members/{id}")),("DELETE",format!("/api/v1/teams/{id}/members/{id}")),
+        ("POST",format!("/api/v1/teams/{id}/transfer-ownership")),("GET",format!("/api/v1/teams/{id}/invitations")),("POST",format!("/api/v1/teams/{id}/invitations")),
+        ("DELETE",format!("/api/v1/teams/{id}/invitations/{id}")),("POST","/api/v1/team-invitations/accept".into()),
+    ] {
+        let response=app.clone().oneshot(Request::builder().method(method).uri(path.as_str()).header("x-forwarded-user","forged").body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(response.status(),StatusCode::UNAUTHORIZED,"{method} {path}");
+    }
+}
