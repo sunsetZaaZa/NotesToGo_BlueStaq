@@ -3,7 +3,7 @@
   "info": {
     "title": "Notes Service",
     "version": "0.1.0",
-    "description": "NOTE-09 candidate: health, identity, profiles, teams, collections, notes, revisions and controlled sharing; not runtime-qualified."
+    "description": "NOTE-10 candidate: health, identity, profiles, teams, collections, notes, revisions, controlled sharing, organization and resource lifecycle; not runtime-qualified."
   },
   "servers": [
     {
