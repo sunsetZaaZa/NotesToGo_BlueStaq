@@ -1,0 +1,25 @@
+# NOTE-11 implementation report
+
+State: **implementation candidate; qualification blocked**. Baseline: `d8ae111` (published NOTE-10, 117 commits). Branch: `feature/NOTE-11-search`. No change to the 15-PR roadmap.
+
+## Scope implemented
+
+- Migration `0025_search.sql`: reuse note title/derived-text generated vector and GIN index; add GIN expression index on collection names; narrow actor-scoped search/list function with bound SQL parameters, fixed search path, current ACL check, materialized authorized candidates before ranking and result projection, no hidden parent metadata or raw tag/preference grants. Use current transaction and existing resource authorization engine. No new database or search service.
+- `src/accounts/search.rs`: authenticated GET/HEAD `/api/v1/search`; extend four existing resource list routes with text, tag (note-capable routes), favorite, pin, archive, sorting and pagination options. Supports UUID ascending, C-collation name ascending, updated descending, relevance descending; UUID tie-breakers. Retains legacy id-order `after`/`nextAfter`; adds `nextCursor`. Cursor is bounded, versioned, actor/query/scope/filter/sort-bound, not authority. Missing/mismatched anchor yields terminal empty page. Existing non-resource list routes retain their bounded UUID/version pagination.
+- OpenAPI schemas and README/SEARCH.md describe exact parameters, result shapes, errors, usage with cURL/PowerShell/Postman/Bruno. Existing unrelated routes and schemas unchanged. The four updated GET/HEAD contracts and three page schemas intentionally add search filters and nextCursor.
+- Regression tests for signed synthetic identity, Unicode and all three content formats, owner/inherited/direct permission, hidden parents, inaccessible search results, filter privacy, pagination and cursor replay, invalid input, current content indexing after edit/restore, archived ancestor inclusion, trash exclusion and revocation. Actorless function call and raw private table denial checks added.
+- Rollback-only real PostgreSQL plan fixture: 10,000 notes, 1,000 collections, 20 rare matches, ANALYZE, EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) for two index predicates and actual search/list function, exact result count. Added to existing disposable Compose test workflow. No measured plans or performance results claimed.
+
+## Decisions and limitations
+
+Retain existing 128 KiB UTF-8 server-derived indexed text prefix for note bodies, plus title. The original source is stored up to the existing 2 MiB content limit. Full-length indexing of content beyond the prefix is not implemented; a later change would need a bounded vector strategy and trustworthy backfill of Markdown/rich-text extraction. PostgreSQL simple dictionary uses locale-dependent tokenization and no stemming or advanced language segmentation. Query is literal AND terms, max 256 Unicode scalars; no phrase, substring, fuzzy or raw tsquery mode. Collection names only, not descriptions; current notes only, not historical snapshots or attachment bodies. No result snippets or total counts. Rank is PostgreSQL relevance score rather than probability. Explicit filter booleans match true/false; unknown tag does not reveal existence. Collection scope is direct children, not subtree. Global search finds authorized descendants. The new cursor contains base64 JSON rather than a signature/encryption; reauthorization is mandatory and cursor manipulation can only alter navigation among currently visible results. Search/list results are not immutable snapshots across requests. Existing serialized Session provisioning and statement timeout remain; broad candidate sets may be expensive. Index selection is planner-dependent and unmeasured; no guarantee of timing side-channel resistance. No new dependencies.
+
+## Evidence
+
+Executed: Git diff whitespace check, Git fsck, README marker guard and two unit tests, Python AST and Bash syntax checks, TOML/YAML/JSON parsing, OpenAPI component JSON Schema validation, unique operation IDs and query parameter names, search route inventory and unchanged prior unrelated API operations/schemas, additive existing query parameters, migration sequence 1–25 and byte equality of migrations 1–24. These are static checks, not execution of Rust or PostgreSQL. Artifact verification (bundle clone, patch, mailbox replay, ZIP and checksums) performed during packaging.
+
+Not run: Cargo formatting/compilation/Clippy/tests, PostgreSQL migration/function execution, search API and role checks, EXPLAIN fixture, Rauthy, Docker, native platforms. `cargo`, `rustc`, `psql` and `docker` not found; no Cargo.lock in repository. Earlier qualification blockers remain. No complete milestone tag or production release created. Acceptance is pending real runtime tests, measured EXPLAIN evidence and review of the documented indexing limit.
+
+## Next
+
+NOTE-12 attachments and durable storage, followed by NOTE-13 API clients, NOTE-14 security/backup qualification, NOTE-15 release. Preserve prior migration bytes and user README block.
