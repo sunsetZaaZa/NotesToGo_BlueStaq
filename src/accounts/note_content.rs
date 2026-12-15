@@ -59,6 +59,10 @@ fn color(v: &Value) -> Result<()> {
     let s=string(v)?;
     if s.len()==7 && s.starts_with('#') && s.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit) { Ok(()) } else { Err(INVALID) }
 }
+fn attachment_id(s:&str)->Result<super::Uuid> {
+    let id=super::Uuid::parse_str(s).map_err(|_|INVALID)?;
+    if id.to_string()!=s {return Err(INVALID);} Ok(id)
+}
 fn safe_link(s: &str) -> Result<()> {
     if s.is_empty() || s.len()>2048 || s.chars().any(|c| c.is_control() || c.is_whitespace() || c=='\\') { return Err(INVALID); }
     if s.starts_with('#') { return Ok(()); }
@@ -137,11 +141,11 @@ fn table_shape(rows:&[Value])->Result<()> {
     }
     Ok(())
 }
-fn block(t:&str)->bool {matches!(t,"paragraph"|"heading"|"bulletList"|"orderedList"|"taskList"|"blockquote"|"codeBlock"|"horizontalRule"|"table")}
+fn block(t:&str)->bool {matches!(t,"paragraph"|"heading"|"bulletList"|"orderedList"|"taskList"|"blockquote"|"codeBlock"|"horizontalRule"|"table"|"image"|"attachment")}
 fn legal(parent:&str,child:&str)->bool {
     match parent {
         ""=>child=="doc", "doc"|"blockquote"|"tableCell"|"tableHeader"=>block(child),
-        "paragraph"|"heading"=>matches!(child,"text"|"hardBreak"), "codeBlock"=>child=="text",
+        "paragraph"|"heading"=>matches!(child,"text"|"hardBreak"|"attachment"|"image"), "codeBlock"=>child=="text",
         "bulletList"|"orderedList"=>child=="listItem", "taskList"=>child=="taskItem",
         "listItem"|"taskItem"=>block(child), "table"=>child=="tableRow", "tableRow"=>matches!(child,"tableCell"|"tableHeader"), _=>false,
     }
@@ -155,6 +159,13 @@ fn node(v:&Value,parent:&str,depth:usize,count:&mut usize,out:&mut String)->Resu
         let s=string(o.get("text").ok_or(INVALID)?)?; if s.is_empty() {return Err(INVALID);}
         if let Some(m)=o.get("marks") {if parent=="codeBlock" {return Err(INVALID);} marks(m)?;}
         append_search(out,s); return Ok(());
+    }
+    if matches!(t,"attachment"|"image") {
+        keys(o,&["type","attrs"])?;
+        let a=object(o.get("attrs").ok_or(INVALID)?)?;keys(a,&["id","alt"])?;
+        attachment_id(string(a.get("id").ok_or(INVALID)?)?)?;
+        if let Some(alt)=a.get("alt"){append_search(out,bounded(alt,512)?);}
+        return Ok(());
     }
     keys(o,&["type","attrs","content"])?;
     let allowed=match t {"paragraph"=>&["textAlign"][..],"heading"=>&["level","textAlign"],"orderedList"=>&["start"],"taskItem"=>&["checked"],"codeBlock"=>&["language"],"tableCell"|"tableHeader"=>&["rowspan","colspan","colwidth"],_=>&[]};
@@ -182,7 +193,14 @@ pub(super) fn validate(format:&str, schema:i32, content:&Value)->Result<String> 
                 let options=Options::ENABLE_TABLES|Options::ENABLE_TASKLISTS|Options::ENABLE_STRIKETHROUGH;
                 for event in Parser::new_ext(s,options) {
                     match event {
-                        Event::Start(Tag::Link{dest_url,..})|Event::Start(Tag::Image{dest_url,..})=>safe_link(&dest_url)?,
+                        Event::Start(Tag::Link{dest_url,..})|Event::Start(Tag::Image{dest_url,..})=>{
+                            if let Some(id)=dest_url.strip_prefix("attachment:") {
+                                attachment_id(id)?;
+                                // SQL snapshots recognize only canonical literal tokens, not an
+                                // entity/escape decoded by the Markdown parser.
+                                if !s.contains(&*dest_url){return Err(INVALID);}
+                            } else {safe_link(&dest_url)?;}
+                        },
                         Event::Text(s)|Event::Code(s)=>append_search(&mut out,&s),
                         Event::End(_)|Event::SoftBreak|Event::HardBreak|Event::Rule=>append_search(&mut out," "),
                         // Raw HTML is retained in source, never rendered or indexed.
