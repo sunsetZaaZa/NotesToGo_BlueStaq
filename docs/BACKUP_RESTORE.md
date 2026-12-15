@@ -10,7 +10,7 @@ Backups contain **plaintext confidential user data and credentials**. Store on a
 
 ## Rehearsal (disposable default development stack)
 
-Use a clean committed checkout, a dedicated local Docker context and explicit project names `notes-drill-source` and `notes-drill-restore`. Do not use these commands against a production system. Preserve exact Git source and images (for offline disaster recovery, use `docker image save` for the original PostgreSQL and Rauthy images and protect those archives; verify image IDs after loading). Ensure adequate free space for the full database, attachment bytes, archives and restored copies. Use the default ports, issuer and client configuration. Two separate ordinary Rauthy accounts must exist, and Mailpit should remain development-only.
+Use a clean committed checkout, a dedicated local Docker context and explicit project names `notes-drill-source` and `notes-drill-restore`. Do not use these commands against a production system. Preserve exact Git source and images (for offline disaster recovery, use `docker image save` for the original PostgreSQL and Rauthy images and protect those archives; verify image IDs after loading). Ensure adequate free space for the full database, attachment bytes, archives and restored copies. Use the default ports, issuer and client configuration. Two separate ordinary Rauthy accounts must exist; no mailbox is required.
 
 1. Build and launch the source stack (requires reviewed, committed `Cargo.lock`):
 
@@ -60,7 +60,7 @@ Use a clean committed checkout, a dedicated local Docker context and explicit pr
    python3 scripts/backup-fixture.py verify --disposable --fixture /private/restored-copy/fixture.json
    ```
 
-   Verify exact user UUIDs, note content and versions, original revision, active read-only grant, revoked note denial, edit denial and identical attachment digest. Test account recovery with Mailpit separately; confirm password recovery changes can be used to log in. Record real results and any errors, without retaining tokens. Repeat after a stop/start of the restored deployment. Recovery is not qualified just because the archive validates or a database starts.
+   Verify exact user UUIDs, note content and versions, original revision, active read-only grant, revoked note denial, edit denial and identical attachment digest. Test administrator-managed account recovery separately; confirm password recovery changes can be used to log in. Record real results and any errors, without retaining tokens. Repeat after a stop/start of the restored deployment. Recovery is not qualified just because the archive validates or a database starts.
 
 ## Upgrade and rollback
 
@@ -70,7 +70,7 @@ To roll back, stop the failing upgraded deployment and preserve its data separat
 
 ## Production profile addendum (NOTE-15, unqualified)
 
-The default backup format (1) remains supported for development. The explicit `--production` flag requires a `notes-prod-*` project and selects `compose.production.yaml`, `.env.production` and format 2. It includes the existing six volumes plus `caddy_data` and `caddy_config`, the eight secret files (including SMTP), and the literal production environment. The checksums include all these files and the exact PostgreSQL, Rauthy and Caddy image IDs. Production restore refuses development backups or existing target projects and does not start containers. Use a separate isolated host (retain issuer/domain, prevent real DNS and outbound SMTP/ACME contact during rehearsal). Caddy state contains private certificate keys. Encrypt and authenticate the off-host backup independently.
+The default backup format (1) remains supported for development. The explicit `--production` flag requires a `notes-prod-*` project and selects `compose.production.yaml`, `.env.production` and format 3. It includes the existing six volumes plus `caddy_data` and `caddy_config`, the seven secret files, and the literal production environment. The checksums include all these files and the exact PostgreSQL, Rauthy and Caddy image IDs. Production restore refuses development backups or existing target projects and does not start containers. Use a separate isolated host (retain issuer/domain, prevent real DNS and outbound ACME contact during rehearsal). Caddy state contains private certificate keys. Encrypt and authenticate the off-host backup independently.
 
 ```sh
 docker compose --env-file .env.production -f compose.production.yaml -p notes-prod-staging stop
@@ -80,4 +80,4 @@ python3 scripts/backup-restore.py verify --directory backups/production-cold-001
 python3 scripts/backup-restore.py restore --production --project notes-prod-restored --directory /private/production-cold-001 --confirm-isolated
 ```
 
-No production live backup/restore has been run. Fixed proxy subnet requires a separate isolated Docker host for restore if the original network exists. Review [PRODUCTION.md](PRODUCTION.md) and rehearse with disposable staging domains before relying on this.
+Format 2 backups containing SMTP configuration must be verified and restored with their original NOTE-15 checkout, not this tool. No production live backup/restore has been run. Fixed proxy subnet requires a separate isolated Docker host for restore if the original network exists. Review [PRODUCTION.md](PRODUCTION.md) and rehearse with disposable staging domains before relying on this.

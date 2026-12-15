@@ -100,3 +100,10 @@
 ## Design baseline
 
 - Technical design and 15-PR plan established in actual Git commits.
+
+## NOTE-15 user-directed follow-up (candidate)
+
+- One-command development startup with lockfile bootstrap, safe secret initialization, migration startup and discovery/readiness checks; separate production startup uses reviewed lockfile.
+- Remove Mailpit and SMTP configuration; enable direct-password registration at reserved login identifiers and UUID-only invitations. No mailbox confirmation or email reset. Production backup format 3.
+- Selectable non-fail-fast HTTP API test runner across all 127 operation contracts with isolated authenticated fixtures and JSON result summaries.
+- Add user-authorized Bluestaq challenge notes with spelling corrections only. Prior numbered PR history retained.

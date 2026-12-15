@@ -6,23 +6,26 @@
 
 The Rust binary embeds the same OpenAPI file used by clients. Swagger UI assets are provided by pinned `utoipa-swagger-ui` with `vendored` assets at build time; no CDN or remote validator at runtime. The document uses the current origin (`servers: [{"url":"/"}]`), not a hard-coded host. Only allowlisted assets are served. The UI does not persist bearer authorization, disables query-string config overrides and uses a same-origin CSP. These controls do not replace authentication on API routes.
 
-Both the spec and UI are **disabled by default**, including future production deployment unless explicitly enabled. Enable only on a trusted development/admin network; use HTTPS outside loopback. The current backend still rejects `NOTES_ENV=production`. No public production documentation service is implied by this PR.
+Both the spec and UI are **disabled by default in the binary**. The one-shot development startup enables them unless `--no-docs` is passed. Production always disables them. Enable only on a trusted development network.
 
 ```sh
 # After normal prerequisites/initialization and lockfile bootstrap in README:
-NOTES_DOCS_ENABLED=true docker compose up -d --build
+python3 scripts/stand-up.py
 curl -fsS http://127.0.0.1:8080/openapi.json -o openapi-local.json
 ```
 
 Windows PowerShell:
 
 ```powershell
-$env:NOTES_DOCS_ENABLED = 'true'
-docker compose up -d --build
+python scripts/stand-up.py
 curl.exe -fsS http://127.0.0.1:8080/openapi.json -o openapi-local.json
 ```
 
 Native startup: set the same variable in the API process environment; restart. Browse to `http://127.0.0.1:8080/docs` (also `/docs/`). Click Authorize, paste a short-lived **access token**, not an ID or refresh token. Clear authorization and close the tab after use. Keep browser developer tools and API responses private. The browser UI is a manual tool; it has no automatic login or background token refresh. Mutating requests execute real mutations; use disposable data. Turn the flag off and recreate/restart the API to remove the routes. Test a disabled route returns 404. A healthy documentation page does not prove database/identity readiness.
+
+## Selectable automated API tests
+
+Use [API_TESTING.md](API_TESTING.md) for individual, series and full test-suite execution with failure continuation. The independent test runner is separate from the manual examples and dependent two-user workflow.
 
 ## Obtain a token
 

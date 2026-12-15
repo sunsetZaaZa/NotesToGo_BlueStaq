@@ -1,5 +1,7 @@
 # Notes Service | Consolidated Implementation PR Plan
 
+**Post-NOTE-15 user-directed adjustment:** the original roadmap below is historical. One-shot startup and independent API testing are now required. SMTP/Mailpit, email confirmation/recovery and email-targeted invitations are superseded by email-free direct-password registration and UUID-only invitations; see [IDENTITY.md](IDENTITY.md) and [API_TESTING.md](API_TESTING.md).
+
 **Status:** NOTE-01 implementation candidate; qualification blocked · **Revision:** 1.1 · **Date:** 2026-12-14
 
 Companion: [Technical design](DESIGN.md). D01–D07 are agreed requirements; D08–D17 are proposed defaults. The roadmap assumes these defaults unless changed before the relevant PR. All 15 PRs are consolidated implementation targets, not placeholders for dozens of micro-PRs. Each produces working changes, tests, documentation and genuine Git commits; never mark a PR complete based on static inspection alone if a required runtime test was not performed.

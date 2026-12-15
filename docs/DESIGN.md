@@ -41,7 +41,6 @@ flowchart TD
     API -->|Discovery, JWKS and optional introspection| IAM
     API --> DB[(notes database)]
     IAM --> IDB[(Rauthy database)]
-    IAM --> SMTP[SMTP]
     API --> Blob[(Persistent attachments)]
 ```
 
@@ -59,7 +58,7 @@ Single PostgreSQL server, separate databases and roles; no query or foreign key 
 | API docs | utoipa, utoipa-swagger-ui (bundle assets for offline build or pin dependency) |
 | Attachments | object_store local adapter, sha2, streaming multipart support; optional S3 later |
 | Tests | cargo test, testcontainers where compatible, real Compose integration harness, property tests (proptest if useful) |
-| Deployment | Docker multi-stage builds, Compose, TLS reverse proxy, SMTP; Git and Cargo.lock |
+| Deployment | Docker multi-stage builds, Compose, TLS reverse proxy; Git and Cargo.lock |
 
 Select mutually compatible versions, audit licenses and advisories, pin Rust toolchain, commit Cargo.lock and pin image versions/digests in NOTE-01/03. No claim of current compatibility until builds pass. Use SQLx checked queries with committed offline metadata if macros require a live DB; CI validates metadata against migrated PostgreSQL. Keep dependencies minimal and add each only when used.
 
@@ -69,15 +68,15 @@ Select mutually compatible versions, audit licenses and advisories, pin Rust too
 
 ## 3. Identity, teams and ownership
 
-Rauthy handles registration, verification, passwords, recovery, passkeys/MFA, account suspension, login/logout, session and refresh token handling. Do not collect passwords in Notes endpoints, create local session tables, store refresh tokens or expose Rauthy admin credentials. Production registration restricted by default; document how admins enable self-registration, invite accounts and configure SMTP. A team invitation is application membership only, not account provisioning.
+Rauthy handles direct-password registration, passwords, administrator-managed recovery, passkeys/MFA, account suspension, login/logout, session and refresh token handling. Do not collect passwords in Notes endpoints, create local session tables, store refresh tokens or expose Rauthy admin credentials. Production registration restricted by default; document how admins enable self-registration, invite accounts and configure SMTP. A team invitation is application membership only, not account provisioning.
 
 Public browser/native clients use authorization code + PKCE S256, exact redirect URI and appropriate state/nonce validation. For interactive CLI, Rauthy device authorization is preferred if the pinned version and client configuration support the required audience. Otherwise use an interactive PKCE example. Never enable password grant as a workaround. Configure API-specific audience (or explicitly documented Rauthy client audience binding), issuer and allowed scopes/clients; test with actual issued tokens, not just synthetic JWTs. A valid token for another client/service is not sufficient. Rauthy versions and client capabilities are validated in NOTE-03. Postman/Bruno use a bearer environment variable or OAuth helper, not exported real secrets.
 
 API accepts only access tokens: signature against trusted JWKS, expected issuer and audience, allowlisted signing algorithms, token type/claims per Rauthy version, time validity with small configured skew, required subject and scope. Reject ID/refresh tokens, machine-only subjects for user endpoints, missing/invalid claims, wrong audience/issuer, expired tokens, unsupported algorithms and unsigned tokens. Cache keys with bounded TTL, rate-limited unknown-kid refresh, fail closed on unverifiable tokens. Do not log tokens. Verify at most five-minute access lifetime as proposed operational default; document actual suspension/logout delay. Where Rauthy supports authenticated introspection, qualify an optional stricter mode (fail closed if unavailable). Local disable and share/membership revocation are checked live, not embedded in JWT. Never claim logout invalidates already-issued JWTs instantly without evidence.
 
-Provision a local user transactionally on first valid request by unique `(issuer, subject)`; use an internal UUID. Email/display name are mutable attributes, not ownership keys. Use verified email only for exact invitation acceptance or opt-in directory resolution; do not expose global email lists. A suspended local user receives 403; no automatic resurrection. Account deletion is an explicit administrative process, not triggered by temporary identity-provider outages. Keep historical author IDs after deactivation; no cascade deletion of owned documents on account disable.
+Provision a local user transactionally on first valid request by unique `(issuer, subject)`; use an internal UUID. Email/display name are mutable attributes, not ownership keys. Local login identifiers use the reserved notes.invalid domain; no mailbox verification or email delivery is needed. Do not trust email claims for identity matching. A suspended local user receives 403; no automatic resurrection. Account deletion is an explicit administrative process, not triggered by temporary identity-provider outages. Keep historical author IDs after deactivation; no cascade deletion of owned documents on account disable.
 
-Team records and membership roles owner/admin/member (resource editor/viewer rights are independent of team roles) govern team administration, not private resource access. Owner transfer must be atomic and there must always be one owner. Team admins cannot read private content solely by virtue of team role. Invite using user ID or verified email with hashed opaque token, expiry, single-use acceptance and matching identity; do not leak whether an email exists. A user may belong to many teams. Directory queries return only self, permitted co-members or an explicitly discoverable exact identity. Direct sharing by known user UUID is allowed across teams; no global browsing. Team removal removes directory membership, not independent direct shares; explicit resource revocation remains required. This is a proposed personal-ownership model: team-owned notebooks and implicit team-wide access are deferred. Team membership alone never means content sharing.
+Team records and membership roles owner/admin/member (resource editor/viewer rights are independent of team roles) govern team administration, not private resource access. Owner transfer must be atomic and there must always be one owner. Team admins cannot read private content solely by virtue of team role. Invite using application user UUID with hashed opaque token, expiry, single-use acceptance and matching identity; do not leak identity existence to unauthorized callers. A user may belong to many teams. Directory queries return only self, permitted co-members or an explicitly discoverable exact identity. Direct sharing by known user UUID is allowed across teams; no global browsing. Team removal removes directory membership, not independent direct shares; explicit resource revocation remains required. This is a proposed personal-ownership model: team-owned notebooks and implicit team-wide access are deferred. Team membership alone never means content sharing.
 
 ## 4. Resource model and lifecycle
 
@@ -153,10 +152,10 @@ UUID PKs, timestamptz UTC, bigint versions >0, explicit NOT NULL, bounded text, 
 
 | Table | Key fields / constraints |
 |---|---|
-| users | id, issuer, subject unique, display_name, verified email optional, enabled, preferences JSONB, version |
+| users | id, issuer, subject unique, display_name, enabled, preferences JSONB, version |
 | teams | id, name, description, owner_id, version, timestamps |
 | team_members | (team_id,user_id) PK, role; one owner consistent with teams |
-| team_invitations | id, team_id, target user/verified email, token hash unique, role, expiry, used/revoked |
+| team_invitations | id, team_id, target user (legacy email column retained), token hash unique, role, expiry, used/revoked |
 | resources | id, kind note/collection, owner_id, created_by, parent_collection_id, version, archive/delete state, deletion_batch_id, timestamps; UNIQUE(id,owner_id), same-owner parent FK; parent must be collection |
 | collections | resource_id PK/FK, name, description; subtype integrity enforced |
 | notes | resource_id PK/FK, title, content_format, content JSONB, content_schema_version, search_text, search_vector |
@@ -192,7 +191,7 @@ Each row is a planned contract; `{id}` UUID unless specified. `V` = expectedVers
 | PATCH /teams/{id} | V, name/description | owner/admin; 200 |
 | DELETE /teams/{id} | V | owner, no personal resource deletion; 204 |
 | GET /teams/{id}/members | page | member; 200 |
-| POST /teams/{id}/invitations | targetUserId or email, role | owner/admin; 201 |
+| POST /teams/{id}/invitations | targetUserId, role | owner/admin; 201 |
 | GET /teams/{id}/invitations | page | owner/admin; 200 |
 | DELETE /teams/{id}/invitations/{inviteId} | none | owner/admin; 204 |
 | POST /team-invitations/accept | token | matching identity; 200 |
@@ -297,7 +296,7 @@ Log request ID, endpoint template, status, duration, sanitized actor ID and oper
 
 ### 11.1 Primary single-host Compose topology
 
-`compose.yaml` defines postgres, migration one-shot, api, rauthy, proxy; development override adds Mailpit and loopback ports. PostgreSQL init creates separate database roles/databases; credentials injected from protected files, not committed. Rauthy configuration and bootstrap pinned to its release docs; production SMTP and issuer/domain configured explicitly, initial admin secret rotated and bootstrap keys removed. Compose ordering includes DB health, successful migration, Rauthy readiness and API readiness; migration errors fail startup. DB data, attachment data, Rauthy state and TLS certificate data persist across `down`/`up`; warn that `down -v` destroys data. Restart policies appropriate for long-running services, not failed migrations. Compose secrets are mounted files, not a full encrypted secret manager; set host ACLs and avoid environment leakage. External database/issuer can be configured by explicit profile/override; no assumptions about cross-host storage. Pin official multi-arch base and Rauthy/PostgreSQL images at tested versions; produce AMD64 and ARM64 API images; verify actual image manifests, not just build claims.
+`compose.yaml` defines postgres, migration one-shot, api, rauthy, proxy; development target publishes loopback ports only. PostgreSQL init creates separate database roles/databases; credentials injected from protected files, not committed. Rauthy configuration and bootstrap pinned to its release docs; production SMTP and issuer/domain configured explicitly, initial admin secret rotated and bootstrap keys removed. Compose ordering includes DB health, successful migration, Rauthy readiness and API readiness; migration errors fail startup. DB data, attachment data, Rauthy state and TLS certificate data persist across `down`/`up`; warn that `down -v` destroys data. Restart policies appropriate for long-running services, not failed migrations. Compose secrets are mounted files, not a full encrypted secret manager; set host ACLs and avoid environment leakage. External database/issuer can be configured by explicit profile/override; no assumptions about cross-host storage. Pin official multi-arch base and Rauthy/PostgreSQL images at tested versions; produce AMD64 and ARM64 API images; verify actual image manifests, not just build claims.
 
 Production proxy Caddy or HAProxy selected and pinned in NOTE-01; HTTPS for separate identity/API hostnames, trusted DNS and certificates, strict body/time limits; no raw Postgres or attachment volume exposed. Local dev uses explicit loopback domains/ports and dev-only credentials. For proxy issuer reachability on host and inside containers, test real discovery, JWKS and browser redirects from each environment. Do not bypass cert checks. No need for cloud provider credentials to deploy Compose on a VM.
 

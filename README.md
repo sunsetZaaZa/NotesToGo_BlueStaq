@@ -30,7 +30,13 @@ Additions, Removals, and Edits to the Project
 
 ## Project status
 
-**NOTE-15 final planned source candidate (release qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. Local attachment upload/download, revision references, logical duplication and durable cleanup are now implemented as candidates. OpenAPI, opt-in Swagger UI, generated cURL examples, Postman and Bruno collections now cover 127 operations. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. NOTE-14 adds cold backup/isolated restore tooling, recovery fixtures, privilege audit and security scan preparation, plus readiness and qualification corrections. No live restore or vulnerability scan has passed. NOTE-15 adds a standalone production Compose profile with Caddy, strict HTTPS OIDC, authenticated SMTP, production backup format and platform/hosting qualification instructions. The profile is untested and is not a qualified production release.
+**NOTE-15 final planned source candidate (release qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. Local attachment upload/download, revision references, logical duplication and durable cleanup are now implemented as candidates. OpenAPI, opt-in Swagger UI, generated cURL examples, Postman and Bruno collections now cover 127 operations. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. NOTE-14 adds cold backup/isolated restore tooling, recovery fixtures, privilege audit and security scan preparation, plus readiness and qualification corrections. No live restore or vulnerability scan has passed. NOTE-15 adds a standalone production Compose profile with Caddy, strict HTTPS OIDC, production backup format and platform/hosting qualification instructions. The profile is untested and is not a qualified production release.
+
+## Quick start and testing
+
+- [One-command Docker startup](#docker-compose-primary-deployment-target-one-command)
+- [Selectable API test runner](docs/API_TESTING.md)
+- [Email-free account registration](docs/IDENTITY.md)
 
 ## Design and roadmap
 
@@ -94,14 +100,14 @@ Exact direct dependency pins are in `Cargo.toml`; full transitive versions requi
 | jsonwebtoken | 9.3.1 | Ed25519 JWT signature and claims verification |
 | reqwest | 0.12.28 | OIDC discovery and JWKS requests using Rustls |
 
-Rust 1.95.0 (edition 2024); Python 3.10+ for basic developer scripts (3.12 recommended for all qualification tests); Git; Docker Engine/Desktop with Compose v2 for containers. PostgreSQL 17.12 is the development container pin. Development images: Rauthy 0.38.3 and Mailpit 1.27.0. Image pulls and dependency resolution are not yet qualified.
+Rust 1.95.0 (edition 2024); Python 3.10+ for basic developer scripts (3.12 recommended for all qualification tests); Git; Docker Engine/Desktop with Compose v2 for containers. PostgreSQL 17.12 is the development container pin. Development images: Rauthy 0.38.3. Image pulls and dependency resolution are not yet qualified.
 
 ## Installation and native execution
 
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-15-release Notes_Service_NOTE-15.bundle notes-service
+git clone -b feature/NOTE-15-one-shot Notes_Service_NOTE-15_OneShot.bundle notes-service
 cd notes-service
 ```
 
@@ -142,26 +148,43 @@ cargo run --release --locked
 
 The default address is `127.0.0.1:8080`. Stop with Ctrl+C. On Unix, SIGTERM also requests graceful shutdown; on Windows Ctrl+Break is supported. Native app does not load `.env` files implicitly.
 
-## Docker Compose (primary deployment foundation)
+## Docker Compose (primary deployment target): one command
 
-Requires a generated, reviewed Cargo.lock before building the Dockerfile. Install a compatible Linux-container runtime on Windows/macOS and Docker Compose v2 on all platforms. Copy `.env.example` to `.env` (`cp` on Bash, `Copy-Item` on PowerShell) if customizing the port. From the root:
+Install Docker Engine/Desktop with Compose v2, Python 3.10+ and cURL (for API tests). Start Docker, open a terminal at the repository root, then run:
 
 ```sh
-python scripts/init-dev-secret.py
-# use python3 instead of python if necessary
-docker compose config --quiet
-docker compose up --build -d --wait --wait-timeout 180
-docker compose ps
-docker compose logs api
+python3 scripts/stand-up.py
 ```
 
-The generator creates seven random local secrets without printing or overwriting their contents. `db-bootstrap` provisions isolated databases and role-specific URL volumes; `migrate` applies embedded migrations with the migrator credential and exits; the API starts only after that succeeds. Restrict access to the `secrets` directory with OS permissions (on Windows set appropriate ACLs); do not commit it. Compose exposes the API only on host loopback and does not publish PostgreSQL. The API container healthcheck uses liveness. Readiness returns 200 when the database migration ledger and OIDC signing keys are available; `IDENTITY_NOT_READY` indicates missing identity configuration or unavailable keys; `DATABASE_NOT_READY` indicates missing database configuration, failure or ledger mismatch. Rauthy and Mailpit are exposed only on host loopback ports 8081 and 8025. See the identity setup below. The PostgreSQL bootstrap password is only used at initial database initialization; changing the file does not rotate an existing database password.
+Windows PowerShell:
 
-Stop with `docker compose down` (named DB volume retained). **Do not run `docker compose down -v` unless intentionally destroying development data.** The attachment volume is persistent. This development deployment remains loopback-only. The separate production candidate, HTTPS and cloud/physical host instructions are in [PRODUCTION.md](docs/PRODUCTION.md). Production runtime qualification is outstanding.
+```powershell
+python scripts/stand-up.py
+```
+
+The command uses project `notes-dev`, resolves a missing `Cargo.lock` inside the pinned Rust container (Internet required for first build), initializes secrets without overwriting them, builds the service, provisions databases, applies migrations, starts Rauthy and the API, and checks actual discovery, signing keys and API readiness. No host Rust/PostgreSQL installation is required. Development Swagger UI is enabled unless `--no-docs` is passed. API: `http://127.0.0.1:8080`; identity: `http://localhost:8081`; Swagger: `http://127.0.0.1:8080/docs`. If `NOTES_HOST_PORT` is customized, use the actual URL printed by the command. A failed command exits nonzero; inspect `docker compose -p notes-dev logs` privately. No volume is deleted.
+
+The PostgreSQL bootstrap password is used only on initial database setup. Keep the seven generated secrets, existing lockfile and all volumes; protect the secrets directory and never commit secrets. Stop with `docker compose -p notes-dev stop`. Restart with the same startup command. **Do not use `down -v` except for intentionally destroying disposable data.**
+
+### Local accounts: no email delivery or confirmation
+
+Use the registration option on Rauthy's login screen and choose an email-shaped **login identifier** such as `alice@notes.invalid`, plus a password. This identifier is not a real mailbox. Registration is configured for immediate password enrollment without email verification. Rauthy still owns account creation and login. Neither SMTP nor Mailpit is required or deployed. Self-service email recovery is unavailable; use Rauthy's administrator-managed account recovery. For the first administrator and login steps, see [IDENTITY.md](docs/IDENTITY.md). The `notes.invalid` restriction is deliberate; a local user cannot claim a real email address as verified identity. Existing databases retain their users; bootstrap client settings apply only to fresh databases.
+
+### Run web API tests
+
+```sh
+python3 scripts/api-tests.py --list
+python3 scripts/api-tests.py --test getLiveness
+python3 scripts/api-tests.py --collection Notes
+python3 scripts/api-tests.py --series Sharing
+python3 scripts/api-tests.py --all --report api-test-results.json
+```
+
+Default `contract` mode checks public routes and unauthenticated denial on every protected route. Use `--mode success --disposable` for authenticated fixture cases, or `--mode both --disposable` for both. Register separate disposable test users A, B and C and obtain tokens as explained in [API_TESTING.md](docs/API_TESTING.md). Each test gets independent fixtures; a failure or missing prerequisite does not stop other cases. At the end, the command returns nonzero if any case failed or was blocked. Use `python` on Windows. These commands exercise actual HTTP requests, not a mock, when pointed at the running service.
 
 ## Production Compose (unqualified candidate)
 
-Use a separate fresh checkout/project, not an override of `compose.yaml`. Caddy is the only host-port publisher; the API, Rauthy and PostgreSQL remain unpublished. Create `.env.production` from `.env.production.example` with real DNS names and authenticated TLS SMTP, then run `python3 scripts/init-dev-secret.py --production` and `python3 scripts/production-preflight.py --project notes-prod-staging`. The preflight requires a committed Cargo.lock for real deployment. Follow [PRODUCTION.md](docs/PRODUCTION.md) for all commands and security/recovery prerequisites, including AWS EC2, Azure VM, GCE and physical hosts. Test on disposable staging before real use; no production runtime gate has passed.
+Use a separate checkout and project. Configure real DNS names in `.env.production` from `.env.production.example`, review and commit `Cargo.lock`, then run `python3 scripts/stand-up.py --production --project notes-prod-staging`. Only Caddy publishes host ports. No SMTP provider or account mailbox is required. See [PRODUCTION.md](docs/PRODUCTION.md) for HTTPS prerequisites, security and cloud/physical host instructions. The development startup command can create a missing lockfile, but production refuses to generate or approve one automatically. Neither target has been qualified against live containers here.
 
 ## Configuration
 
@@ -219,7 +242,7 @@ All application routes below require a bearer access token. Path identifiers are
 | DELETE | `/api/v1/teams/{id}/members/{userId}` | expectedVersion | 204 |
 | POST | `/api/v1/teams/{id}/transfer-ownership` | expectedVersion, userId | 200 team |
 | GET | `/api/v1/teams/{id}/invitations` | after, limit | 200 page |
-| POST | `/api/v1/teams/{id}/invitations` | targetUserId or email, role, expiresInSeconds optional | 201 invitation + token |
+| POST | `/api/v1/teams/{id}/invitations` | targetUserId, role, expiresInSeconds optional | 201 invitation + token |
 | DELETE | `/api/v1/teams/{id}/invitations/{inviteId}` | none | 204 |
 | POST | `/api/v1/team-invitations/accept` | token | 200 team |
 
@@ -316,7 +339,7 @@ curl -fsS -X POST -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: app
 curl -fsS -X POST -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"name":"Engineering"}' http://127.0.0.1:8080/api/v1/collections
 ```
 
-In existing Rauthy installations enable `email` in allowed/default client scopes before using email invitations; bootstrap only creates clients in fresh deployments. No invitation email is sent by the Notes backend; deliver the single-use token privately. Team membership does not confer access to private notes. Pagination is bounded; local disable is checked live. 400 invalid input; 401 invalid/missing token; 403 permission/local-disabled; 404 missing/inaccessible resource or invalid invitation; 409 stale version; 503 dependency unavailable. Full examples and security semantics are in [ACCOUNTS.md](docs/ACCOUNTS.md).
+Invitations require the recipient’s application UUID (from `/api/v1/users/me`). Email-targeted invitations are rejected; legacy email-targeted tokens cannot be accepted. Deliver the single-use token privately. Team membership does not confer access to private notes. Pagination is bounded; local disable is checked live. 400 invalid input; 401 invalid/missing token; 403 permission/local-disabled; 404 missing/inaccessible resource or invalid invitation; 409 stale version; 503 dependency unavailable. Full examples and security semantics are in [ACCOUNTS.md](docs/ACCOUNTS.md).
 
 Unknown routes return 404 (`NOT_FOUND`); unsupported methods on known routes return 405 (`METHOD_NOT_ALLOWED`). JSON errors use `{"error":{"code":"IDENTITY_NOT_READY","message":"Identity provider is unavailable.","requestId":"<server-generated UUID>"}}`. Each routed response has `X-Request-Id`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Do not log bearer tokens or note contents.
 
