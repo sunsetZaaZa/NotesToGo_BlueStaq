@@ -1,8 +1,5 @@
 //! Application administration. Identity credentials and login remain with Rauthy.
 //! All operations use the same ACL transaction lock; no resource authorization is implied.
-mod profiles;
-mod teams;
-mod invitations;
 
 use super::{AppState, RequestId, error};
 use crate::{authentication::Actor, database::begin_acl};
@@ -103,7 +100,9 @@ macro_rules! endpoint {
         }
     };
 }
-use endpoint;
+mod profiles;
+mod teams;
+mod invitations;
 fn ok(value:Value) -> Result<(Status,Value)> { Ok((Status::OK,value)) }
 fn created(value:Value) -> Result<(Status,Value)> { Ok((Status::CREATED,value)) }
 fn empty() -> Result<(Status,Value)> { Ok((Status::NO_CONTENT,Value::Null)) }
