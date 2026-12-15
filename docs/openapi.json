@@ -3252,7 +3252,7 @@
       },
       "post": {
         "operationId": "createInvitation",
-        "description": "Owner/admin role ceiling. Token returned once; no email is sent.",
+        "description": "Owner/admin role ceiling. Target an existing application user UUID; email-address invitations are disabled. Token returned once, no email is sent.",
         "security": [
           {
             "bearerAuth": []
@@ -3580,7 +3580,7 @@
     "/api/v1/team-invitations/accept": {
       "post": {
         "operationId": "acceptInvitation",
-        "description": "Matching user ID or current verified email claim. Single use, expiry and issuer authority checked.",
+        "description": "Matching authenticated application user UUID only. Single use, expiry and issuer authority checked.",
         "security": [
           {
             "bearerAuth": []
@@ -19811,10 +19811,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "email": {
-            "type": "string",
-            "maxLength": 320
-          },
           "role": {
             "type": "string",
             "enum": [
@@ -19830,31 +19826,10 @@
           }
         },
         "required": [
+          "targetUserId",
           "role"
         ],
-        "additionalProperties": false,
-        "oneOf": [
-          {
-            "required": [
-              "targetUserId"
-            ],
-            "not": {
-              "required": [
-                "email"
-              ]
-            }
-          },
-          {
-            "required": [
-              "email"
-            ],
-            "not": {
-              "required": [
-                "targetUserId"
-              ]
-            }
-          }
-        ]
+        "additionalProperties": false
       },
       "InvitationAccept": {
         "type": "object",

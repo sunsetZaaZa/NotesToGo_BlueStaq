@@ -57,7 +57,7 @@ fn paginated(mut rows: Vec<Value>, n: i64, key: &str) -> Value {
     let next = if more { rows.last().and_then(|v|v.get(key)).cloned() } else { None };
     json!({"items":rows,"nextAfter":next})
 }
-struct Session<'a> { tx: Transaction<'a,Postgres>, user: Uuid, id: RequestId, email: Option<String> }
+struct Session<'a> { tx: Transaction<'a,Postgres>, user: Uuid, id: RequestId }
 impl<'a> Session<'a> {
     async fn start(state: &'a AppState, actor: &Actor, id: RequestId) -> Result<Self> {
         let pool = state.pool.as_ref().ok_or(UNAVAILABLE)?;
@@ -69,7 +69,7 @@ impl<'a> Session<'a> {
             .bind(&actor.issuer).bind(&actor.subject).fetch_one(&mut *tx).await?;
         if !enabled { return Err(DENIED); }
         crate::database::bind_actor(&mut tx,user).await?;
-        let mut session=Self{tx,user,id,email:actor.verified_email.clone()};
+        let mut session=Self{tx,user,id};
         if inserted.is_some() { session.audit("user.provision",user,json!({})).await?; }
         Ok(session)
     }

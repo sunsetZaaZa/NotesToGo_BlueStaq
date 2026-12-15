@@ -183,8 +183,9 @@ async fn users_teams_invites_and_isolation() {
     assert_eq!(api(&app,"GET",&directory,&a,None,StatusCode::OK).await["items"][0]["id"],bob["id"]);
     let listed=api(&app,"GET",&invites,&a,None,StatusCode::OK).await; assert!(listed["items"][0].get("token").is_none());
     api(&app,"POST",&invites,&b,Some(json!({"email":"same@example.invalid","role":"admin"})),StatusCode::FORBIDDEN).await;
-    let email_inv=api(&app,"POST",&invites,&b,Some(json!({"email":"same@example.invalid","role":"member"})),StatusCode::CREATED).await;
-    api(&app,"POST",accept,&c,Some(json!({"token":email_inv["token"]})),StatusCode::NOT_FOUND).await;
+    api(&app,"POST",&invites,&b,Some(json!({"email":"same@example.invalid","role":"member"})),StatusCode::BAD_REQUEST).await;
+    let email_inv=api(&app,"POST",&invites,&b,Some(json!({"targetUserId":charlie["id"],"role":"member"})),StatusCode::CREATED).await;
+    api(&app,"POST",accept,&a,Some(json!({"token":email_inv["token"]})),StatusCode::NOT_FOUND).await;
     let revoke=format!("{invites}/{}",email_inv["id"].as_str().unwrap());
     api(&app,"DELETE",&revoke,&b,None,StatusCode::NO_CONTENT).await;
     let invite_c=api(&app,"POST",&invites,&b,Some(json!({"targetUserId":charlie["id"],"role":"member"})),StatusCode::CREATED).await;
@@ -200,10 +201,11 @@ async fn users_teams_invites_and_isolation() {
     api(&app,"GET",&path,&c,None,StatusCode::NOT_FOUND).await;
     api(&app,"DELETE",&path,&a,Some(json!({"expectedVersion":7})),StatusCode::FORBIDDEN).await;
     api(&app,"DELETE",&path,&b,Some(json!({"expectedVersion":7})),StatusCode::NO_CONTENT).await;
-    // Positive verified-email acceptance using a new team, then disable the user with migrator authority.
-    let team=api(&app,"POST",teams,&a,Some(json!({"name":"Email invitation"})),StatusCode::CREATED).await;
+    // UUID-targeted acceptance, then disable the user with migrator authority.
+    let team=api(&app,"POST",teams,&a,Some(json!({"name":"UUID invitation"})),StatusCode::CREATED).await;
     let path=format!("{teams}/{}",team["id"].as_str().unwrap());
-    let inv=api(&app,"POST",&format!("{path}/invitations"),&a,Some(json!({"email":"same@example.invalid","role":"member"})),StatusCode::CREATED).await;
+    api(&app,"POST",&format!("{path}/invitations"),&a,Some(json!({"email":"same@example.invalid","role":"member"})),StatusCode::BAD_REQUEST).await;
+    let inv=api(&app,"POST",&format!("{path}/invitations"),&a,Some(json!({"targetUserId":bob["id"],"role":"member"})),StatusCode::CREATED).await;
     api(&app,"POST",accept,&b,Some(json!({"token":inv["token"]})),StatusCode::OK).await;
     let mut migrator=PgConnection::connect(&std::env::var("NOTES_MIGRATION_DATABASE_URL").unwrap()).await.unwrap();
     let bob_path=format!("{path}/members/{}",bob["id"].as_str().unwrap());

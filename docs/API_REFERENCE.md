@@ -665,7 +665,7 @@ python3 scripts/api-example.py listInvitationsHead --set teamId=REPLACE_ME
 
 ## POST `/api/v1/teams/{id}/invitations`
 
-Operation: `createInvitation`. Owner/admin role ceiling. Token returned once; no email is sent.
+Operation: `createInvitation`. Owner/admin role ceiling. Target an existing application user UUID; email-address invitations are disabled. Token returned once, no email is sent.
 
 Authentication: Rauthy bearer access token.
 
@@ -727,7 +727,7 @@ python3 scripts/api-example.py revokeInvitation --set inviteId=REPLACE_ME --set 
 
 ## POST `/api/v1/team-invitations/accept`
 
-Operation: `acceptInvitation`. Matching user ID or current verified email claim. Single use, expiry and issuer authority checked.
+Operation: `acceptInvitation`. Matching authenticated application user UUID only. Single use, expiry and issuer authority checked.
 
 Authentication: Rauthy bearer access token.
 
@@ -4594,10 +4594,6 @@ The full JSON Schemas below use local `#/components/schemas/...` references in t
       "type": "string",
       "format": "uuid"
     },
-    "email": {
-      "type": "string",
-      "maxLength": 320
-    },
     "role": {
       "type": "string",
       "enum": [
@@ -4613,31 +4609,10 @@ The full JSON Schemas below use local `#/components/schemas/...` references in t
     }
   },
   "required": [
+    "targetUserId",
     "role"
   ],
-  "additionalProperties": false,
-  "oneOf": [
-    {
-      "required": [
-        "targetUserId"
-      ],
-      "not": {
-        "required": [
-          "email"
-        ]
-      }
-    },
-    {
-      "required": [
-        "email"
-      ],
-      "not": {
-        "required": [
-          "targetUserId"
-        ]
-      }
-    }
-  ]
+  "additionalProperties": false
 }
 ```
 

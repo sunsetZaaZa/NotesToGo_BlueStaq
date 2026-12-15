@@ -973,7 +973,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/teams/{{teamId}}/invitations",
-            "description": "Owner/admin role ceiling. Token returned once; no email is sent. Set required IDs and versions manually. Use disposable data. See API_CLIENTS.md.",
+            "description": "Owner/admin role ceiling. Target an existing application user UUID; email-address invitations are disabled. Token returned once, no email is sent. Set required IDs and versions manually. Use disposable data. See API_CLIENTS.md.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -1070,7 +1070,7 @@
               }
             ],
             "url": "{{baseUrl}}/api/v1/team-invitations/accept",
-            "description": "Matching user ID or current verified email claim. Single use, expiry and issuer authority checked. Set required IDs and versions manually. Use disposable data. See API_CLIENTS.md.",
+            "description": "Matching authenticated application user UUID only. Single use, expiry and issuer authority checked. Set required IDs and versions manually. Use disposable data. See API_CLIENTS.md.",
             "auth": {
               "type": "bearer",
               "bearer": [
