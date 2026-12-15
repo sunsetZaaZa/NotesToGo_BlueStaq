@@ -326,9 +326,32 @@ async fn collection_hierarchy_sharing_and_atomic_lifecycle() {
     let req=|from:Uuid,to:Uuid| Request::builder().method("POST").uri(format!("{base}/{from}/move")).header("authorization",format!("Bearer {a}")).header("content-type","application/json").body(Body::from(json!({"expectedVersion":1,"parentId":to}).to_string())).unwrap();
     let (x,y)=tokio::join!(app.clone().oneshot(req(id(&one),id(&two))),app.clone().oneshot(req(id(&two),id(&one))));
     let statuses=[x.unwrap().status(),y.unwrap().status()];assert!(statuses.contains(&StatusCode::OK));assert!(statuses.contains(&StatusCode::UNPROCESSABLE_ENTITY));
+    // A valid direct grant survives ordinary trash as dormant, and can only
+    // become visible again after the owner confirms restoration exposure.
+    let dormant=api(&app,"POST",base,&a,Some(json!({"name":"Dormant grant"})),StatusCode::CREATED).await;
+    let dormant_id=id(&dormant);let dormant_path=format!("{base}/{dormant_id}");
+    let mut fixture=admin.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(0x4e4f_5445_535f_4150_i64).execute(&mut *fixture).await.unwrap();
+    let direct_share:Uuid=sqlx::query_scalar("INSERT INTO public.shares(resource_id,owner_id,resource_kind,grantor_id) VALUES($1,$2,'collection',$2) RETURNING id").bind(dormant_id).bind(alice).fetch_one(&mut *fixture).await.unwrap();
+    sqlx::query("INSERT INTO public.share_recipients(share_id,grantor_id,owner_id,resource_kind,recipient_id,permissions) VALUES($1,$2,$2,'collection',$3,1)").bind(direct_share).bind(alice).bind(david).execute(&mut *fixture).await.unwrap();
+    fixture.commit().await.unwrap();
+    api(&app,"GET",&dormant_path,&d,None,StatusCode::OK).await;
+    api(&app,"DELETE",&format!("{dormant_path}?expectedVersion=1"),&a,None,StatusCode::NO_CONTENT).await;
+    api(&app,"GET",&dormant_path,&d,None,StatusCode::NOT_FOUND).await;
+    api(&app,"POST",&format!("{dormant_path}/restore"),&a,Some(json!({"expectedVersion":2})),StatusCode::PRECONDITION_FAILED).await;
+    api(&app,"GET",&dormant_path,&d,None,StatusCode::NOT_FOUND).await;
+    api(&app,"POST",&format!("{dormant_path}/restore"),&a,Some(json!({"expectedVersion":2,"confirmExposure":true})),StatusCode::OK).await;
+    api(&app,"GET",&dormant_path,&d,None,StatusCode::OK).await;
+    let first=api(&app,"GET",&format!("{base}?limit=1"),&a,None,StatusCode::OK).await;
+    assert_eq!(first["items"].as_array().unwrap().len(),1);
+    let second=api(&app,"GET",&format!("{base}?limit=1&after={}",first["nextAfter"].as_str().unwrap()),&a,None,StatusCode::OK).await;
+    assert_ne!(first["items"][0]["id"],second["items"][0]["id"]);
     // Exact collection depth bound, including descendants of a moved subtree.
     let mut parent=None;
     for level in 1..=32 {let v=api(&app,"POST",base,&a,Some(json!({"name":format!("depth-{level}"),"parentId":parent})),StatusCode::CREATED).await;parent=Some(id(&v));}
     api(&app,"POST",base,&a,Some(json!({"name":"Too deep","parentId":parent})),StatusCode::UNPROCESSABLE_ENTITY).await;
+    let shallow=api(&app,"POST",base,&a,Some(json!({"name":"Move subtree"})),StatusCode::CREATED).await;
+    api(&app,"POST",base,&a,Some(json!({"name":"Move child","parentId":shallow["id"]})),StatusCode::CREATED).await;
+    api(&app,"POST",&format!("{base}/{}/move",id(&shallow)),&a,Some(json!({"expectedVersion":1,"parentId":parent})),StatusCode::UNPROCESSABLE_ENTITY).await;
     task.abort(); pool.close().await;
 }
