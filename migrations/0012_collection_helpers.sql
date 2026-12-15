@@ -59,7 +59,7 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp
 $$;
 
 -- Revoke invalid grants durably, including dependent edges; never reactivate on
--- moving back. For trash, revoke all scoped grants (explicit security default).
+-- moving back. Ordinary trash suspends valid grants; restoration revalidates them.
 CREATE FUNCTION public.collection_revoke_grants(scope_ids uuid[], revoke_all boolean, request_id uuid) RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 BEGIN

@@ -22,7 +22,8 @@ BEGIN
     -- Only live descendants. Previously trashed subtrees keep their own batch.
     WITH RECURSIVE tree(id) AS (SELECT target UNION SELECT c.id FROM public.resources c JOIN tree t ON c.parent_collection_id=t.id WHERE c.deleted_at IS NULL)
         SELECT array_agg(id) INTO ids FROM tree;
-    PERFORM public.collection_revoke_grants(ids,true,request_id);
+    -- Invalid grants must not become valid after restoration; valid grants go dormant.
+    PERFORM public.collection_revoke_grants(ids,false,request_id);
     UPDATE public.resources SET deleted_at=now(),deletion_batch_id=batch,version=version+1,updated_at=now() WHERE id=ANY(ids);
     PERFORM public.collection_snapshot_notes(ids,actor);
     PERFORM public.collection_audit('collection.delete',target,request_id,jsonb_build_object('batchId',batch,'count',cardinality(ids)));
@@ -41,9 +42,13 @@ BEGIN
     IF exposure AND confirm_exposure IS DISTINCT FROM true THEN RAISE SQLSTATE 'P0412'; END IF;
     WITH RECURSIVE tree(id) AS (SELECT target UNION SELECT c.id FROM public.resources c JOIN tree t ON c.parent_collection_id=t.id WHERE c.deletion_batch_id=r.deletion_batch_id)
         SELECT array_agg(id) INTO ids FROM tree;
-    -- Never revive historical direct/delegated grants. Recheck current inherited audience above.
-    PERFORM public.collection_revoke_grants(ids,true,request_id);
+    -- Restore tentatively in this transaction; revalidate dormant grant chains.
+    -- Any missing confirmation rolls back both visibility and grant changes.
     UPDATE public.resources SET deleted_at=NULL,deletion_batch_id=NULL,version=version+1,updated_at=now() WHERE id=ANY(ids);
+    PERFORM public.collection_revoke_grants(ids,false,request_id);
+    exposure := exposure OR EXISTS (SELECT 1 FROM public.shares s JOIN public.share_recipients g ON g.share_id=s.id
+        WHERE s.resource_id=ANY(ids) AND public.acl_grant_mask(g.id,g.recipient_id,s.resource_id)>0);
+    IF exposure AND confirm_exposure IS DISTINCT FROM true THEN RAISE SQLSTATE 'P0412'; END IF;
     PERFORM public.collection_snapshot_notes(ids,actor);
     PERFORM public.collection_audit('collection.restore',target,request_id,jsonb_build_object('count',cardinality(ids),'confirmedExposure',exposure));
 END $$;
