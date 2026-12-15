@@ -7,7 +7,7 @@ identity=$(cat /run/secrets/rauthy_db_password)
 run() { local password=$1 user=$2 db=$3; shift 3; PGPASSWORD="$password" psql -X -q -v ON_ERROR_STOP=1 -h postgres -U "$user" -d "$db" "$@"; }
 run "$migrator" notes_migrator notes_service -f /tests/constraints.sql
 # NOTE-11 grants filtered reads and narrowly scoped collection and note functions only; raw DML denied.
-[[ $(run "$runtime" notes_runtime notes_service -Atc 'SELECT count(*) FROM public._sqlx_migrations WHERE success') == 25 ]]
+[[ $(run "$runtime" notes_runtime notes_service -Atc 'SELECT count(*) FROM public._sqlx_migrations WHERE success') == 28 ]]
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT NOT has_schema_privilege(current_user,'public','CREATE') AND NOT has_database_privilege(current_user,current_database(),'TEMP') AND has_table_privilege(current_user,'public.users','SELECT') AND NOT has_column_privilege(current_user,'public.users','enabled','UPDATE') AND NOT has_column_privilege(current_user,'public.users','subject','UPDATE') AND NOT has_table_privilege(current_user,'public.audit_events','SELECT,UPDATE,DELETE,TRUNCATE') AND NOT has_table_privilege(current_user,'public.resources','INSERT,UPDATE,DELETE,TRUNCATE')") == t ]]
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT NOT has_function_privilege(current_user,'public.valid_note_content(text,jsonb)','EXECUTE')") == t ]]
 expect_denied() { if run "$@" >/dev/null 2>&1; then echo 'Unexpected database access' >&2; exit 1; fi; }
@@ -58,3 +58,7 @@ expect_denied "$runtime" notes_runtime notes_service -c "SELECT public.resource_
 expect_denied "$runtime" notes_runtime notes_service -c "SELECT public.resource_search_page('all','all',NULL,'x',NULL,NULL,NULL,false,'relevance',NULL,false,51,true)"
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT has_function_privilege(current_user,'public.resource_search_page(text,text,uuid,text,uuid,boolean,boolean,boolean,text,uuid,boolean,integer,boolean)','EXECUTE') AND NOT has_table_privilege(current_user,'public.note_tags','SELECT') AND NOT has_table_privilege(current_user,'public.user_resource_preferences','SELECT')") == t ]]
 run "$migrator" notes_migrator notes_service -f /tests/search-plan.sql
+expect_denied "$runtime" notes_runtime notes_service -c 'SELECT * FROM public.attachments'
+expect_denied "$runtime" notes_runtime notes_service -c 'DELETE FROM public.revision_attachments WHERE false'
+expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.attachment_enqueue(NULL)'
+expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.attachment_preflight(NULL,1)'

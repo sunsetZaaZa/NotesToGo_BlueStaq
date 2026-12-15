@@ -857,3 +857,59 @@ async fn search_filters_pagination_and_revocation() {
     assert!(!owner["items"].as_array().unwrap().iter().any(|v|v["id"]==ids[0]));
     task.abort();pool.close().await;
 }
+
+#[tokio::test]
+#[ignore = "requires migrated disposable PostgreSQL and local filesystem; synthetic OIDC"]
+async fn attachments_roundtrip_history_duplicate_purge_and_revocation() {
+    use notes_service::{database::{runtime_pool,schema_ready},storage::{LocalStorage,reconcile},router_with_storage};
+    use uuid::Uuid;
+    assert_eq!(std::env::var("NOTES_TEST_FRESH_DATABASE").as_deref(),Ok("1"));
+    let pool=runtime_pool().unwrap().unwrap();assert!(schema_ready(&pool).await);
+    let root=std::env::temp_dir().join(format!("notes-api-attachments-{}",Uuid::new_v4()));
+    let store=LocalStorage::open(&root).unwrap();
+    let (mock,provider,task)=mock().await;let app=router_with_storage(Some(pool.clone()),Some(provider),Some(store.clone()));
+    let token=|sub:&str|{let mut c=claims(&mock.issuer);c["sub"]=json!(sub);signed(&c,"one","at+jwt",TEST_PRIVATE_1)};
+    let a=token("attachments-alice");let b=token("attachments-bob");
+    let bob=api(&app,"GET","/api/v1/users/me",&b,None,StatusCode::OK).await["id"].clone();
+    let n=api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":"File note","contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"initial"}})),StatusCode::CREATED).await;
+    let path=format!("/api/v1/notes/{}",n["id"].as_str().unwrap());
+    let upload=|version:i64,name:&str,token:&str|Request::builder().method("POST").uri(format!("{path}/attachments?expectedVersion={version}")).header("authorization",format!("Bearer {token}"))
+        .header("content-type","multipart/form-data; boundary=notes-boundary")
+        .body(Body::from(format!("--notes-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\nContent-Type: text/html\r\n\r\nabc\r\n--notes-boundary--\r\n"))).unwrap();
+    assert_eq!(app.clone().oneshot(upload(1,"secret.txt",&b)).await.unwrap().status(),StatusCode::NOT_FOUND);
+    assert_eq!(app.clone().oneshot(upload(1,"../bad",&a)).await.unwrap().status(),StatusCode::BAD_REQUEST);
+    let r=app.clone().oneshot(upload(1,"sample.txt",&a)).await.unwrap();assert_eq!(r.status(),StatusCode::CREATED);
+    let attachment:Value=serde_json::from_slice(&to_bytes(r.into_body(),4096).await.unwrap()).unwrap();
+    assert_eq!(attachment["noteVersion"],2);assert_eq!(attachment["sha256"],"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    let aid=attachment["id"].as_str().unwrap();let ap=format!("/api/v1/attachments/{aid}");
+    assert_eq!(app.clone().oneshot(upload(1,"stale.txt",&a)).await.unwrap().status(),StatusCode::CONFLICT);
+    api(&app,"GET",&ap,&b,None,StatusCode::NOT_FOUND).await;
+    let download=|url:&str,token:&str|Request::builder().uri(format!("{url}/content")).header("authorization",format!("Bearer {token}")).body(Body::empty()).unwrap();
+    let r=app.clone().oneshot(download(&ap,&a)).await.unwrap();assert_eq!(r.status(),StatusCode::OK);assert_eq!(r.headers()["content-type"],"application/octet-stream");assert_eq!(&to_bytes(r.into_body(),100).await.unwrap()[..],b"abc");
+    let reference=json!({"text":format!("[file](attachment:{aid})")});
+    api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":"Foreign ref","contentFormat":"markdown","contentSchemaVersion":1,"content":reference})),StatusCode::UNPROCESSABLE_ENTITY).await;
+    api(&app,"PATCH",&path,&a,Some(json!({"expectedVersion":2,"contentFormat":"markdown","contentSchemaVersion":1,"content":reference})),StatusCode::OK).await;
+    api(&app,"DELETE",&format!("{ap}?expectedVersion=3"),&a,None,StatusCode::UNPROCESSABLE_ENTITY).await;
+    let share=api(&app,"POST",&format!("{path}/shares"),&a,Some(json!({"recipients":[{"userId":bob,"permissions":{"duplicate":true}}]})),StatusCode::CREATED).await;
+    let sp=format!("/api/v1/shares/{}",share["id"].as_str().unwrap());
+    let copy=api(&app,"POST",&format!("{path}/duplicate"),&b,Some(json!({"expectedVersion":3})),StatusCode::CREATED).await;
+    let cp=format!("/api/v1/notes/{}",copy["id"].as_str().unwrap());
+    let copies=api(&app,"GET",&format!("{cp}/attachments"),&b,None,StatusCode::OK).await;
+    let cid=copies["items"][0]["id"].as_str().unwrap();assert_ne!(cid,aid);assert!(copy["content"]["text"].as_str().unwrap().contains(cid));
+    let cap=format!("/api/v1/attachments/{cid}");
+    api(&app,"PATCH",&path,&a,Some(json!({"expectedVersion":3,"contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"removed link"}})),StatusCode::OK).await;
+    api(&app,"DELETE",&format!("{ap}?expectedVersion=4"),&a,None,StatusCode::NO_CONTENT).await;
+    api(&app,"GET",&ap,&b,None,StatusCode::NOT_FOUND).await;
+    api(&app,"GET",&ap,&a,None,StatusCode::OK).await;
+    api(&app,"POST",&format!("{path}/revisions/3/restore"),&a,Some(json!({"expectedVersion":5})),StatusCode::OK).await;
+    api(&app,"GET",&ap,&b,None,StatusCode::OK).await;
+    api(&app,"DELETE",&format!("{sp}?expectedVersion=1"),&a,None,StatusCode::NO_CONTENT).await;
+    assert_eq!(app.clone().oneshot(download(&ap,&b)).await.unwrap().status(),StatusCode::NOT_FOUND);
+    api(&app,"DELETE",&format!("{path}?expectedVersion=6"),&a,None,StatusCode::NO_CONTENT).await;
+    api(&app,"DELETE",&format!("/api/v1/trash/{}?expectedVersion=7&confirm=true",n["id"].as_str().unwrap()),&a,None,StatusCode::NO_CONTENT).await;
+    reconcile(&pool,&store).await.unwrap();assert_eq!(app.clone().oneshot(download(&cap,&b)).await.unwrap().status(),StatusCode::OK);
+    api(&app,"DELETE",&format!("{cp}?expectedVersion=1"),&b,None,StatusCode::NO_CONTENT).await;
+    api(&app,"DELETE",&format!("/api/v1/trash/{}?expectedVersion=2&confirm=true",copy["id"].as_str().unwrap()),&b,None,StatusCode::NO_CONTENT).await;
+    reconcile(&pool,&store).await.unwrap();assert!(!std::fs::read_dir(&root).unwrap().any(|e|e.unwrap().path().extension().is_some_and(|s|s=="blob")));
+    drop(app);drop(store);std::fs::remove_dir_all(root).unwrap();task.abort();
+}
