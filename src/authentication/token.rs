@@ -8,6 +8,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub struct Actor {
     pub issuer: String,
     pub subject: String,
+    #[serde(skip_serializing)]
+    pub verified_email: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -22,6 +24,10 @@ struct Claims {
     nbf: u64,
     #[serde(default)]
     cnf: Option<serde_json::Value>,
+    #[serde(default)]
+    email: Option<String>,
+    #[serde(default)]
+    email_verified: Option<bool>,
 }
 
 pub(super) fn header(token: &str) -> Result<Header, Failure> {
@@ -58,5 +64,8 @@ pub(super) fn verify(token: &str, key: &DecodingKey, settings: &Settings) -> Res
         return Err(Failure::Invalid);
     }
     if !claims.scope.split_ascii_whitespace().any(|s| s == settings.scope) { return Err(Failure::Scope); }
-    Ok(Actor { issuer: claims.iss, subject: claims.sub })
+    let verified_email = if claims.email_verified == Some(true) && claims.scope.split_ascii_whitespace().any(|s| s == "email") {
+        claims.email.filter(|email| email.len() <= 320 && email.contains('@') && !email.chars().any(|c| c.is_control() || c.is_whitespace()))
+    } else { None };
+    Ok(Actor { issuer: claims.iss, subject: claims.sub, verified_email })
 }
