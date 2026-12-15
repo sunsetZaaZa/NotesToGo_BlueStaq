@@ -23,6 +23,7 @@ async fn actor_context_is_transaction_local_and_guards_agree_with_rls() {
     }
     sqlx::query("INSERT INTO public.resources(id,kind,owner_id,created_by) VALUES($1,'note',$2,$2)").bind(note).bind(owner).execute(&mut *fixture).await.unwrap();
     sqlx::query("INSERT INTO public.notes(resource_id,title,content_format,content) VALUES($1,'ACL fixture','plain_text','{\"text\":\"fixture\"}')").bind(note).execute(&mut *fixture).await.unwrap();
+    sqlx::query("INSERT INTO public.note_revisions(note_id,version,title,content_format,content,content_schema_version,author_id) SELECT resource_id,1,title,content_format,content,1,$2 FROM public.notes WHERE resource_id=$1").bind(note).bind(owner).execute(&mut *fixture).await.unwrap();
     fixture.commit().await.unwrap();
     let pool = PgPoolOptions::new().max_connections(1).connect(&std::env::var("NOTES_DATABASE_URL").unwrap()).await.unwrap();
     let (mut tx, id) = authorization::begin_existing_actor(&pool,&actor(owner),false).await.unwrap();
