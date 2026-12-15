@@ -4,7 +4,25 @@
 
 <!-- BEGIN USER NOTES -->
 
-Add personal project notes here.
+Bluestaq challenge
+
+design choice:
+
+1. Docker enables the project to work on hardware running Windows, Linux, or Mac OS X. Hosting the project within a cloud environment is an added benefit once local hosting is no longer preferred. Using a mix of machines to host the entire project is now a possibility because of Docker. Otherwise each machine would need an environment setup process for the particular host. That would depend on that operating system having all the required tooling.
+
+2. Uses Rust with Axum and Rauthy for their small memory footprint. This could enable reusing a Dell Precision desktop, or Mac mini, or a Frankenstein Linux box to host the entire project. By going with PostgreSQL allows for having a primary and backup design when the user base grows or when data retention becomes a higher priority. The project YugabyteDB uses PostgreSQL 15 as its core, then has its own codebase around it to scale horizontally as more servers are added. Moving from PostgreSQL to YugabyteDB is trivial when AI is used to create the SQL needed to stand up the database tables, operational commands and migration procedures.
+
+3. Rauthy supports OIDC which provides support for the team to use their existing Okta, Microsoft Entra ID, Google Workspace, Keycloak, Auth0 and Authentik accounts. While providing a way to have accounts that are local to the project outside of an identity provider service.
+
+Additions, Removals, and Edits to the Project
+
+1. HAProxy would provide support for HTTP/3 and QUIC. This would make the application feel more responsive when transferring attachments while simultaneously working on notes. Having stability going from the office Wi-Fi to mobile data on a tablet or phone would be present when compared to HTTP/1.1 and HTTP/2. It could be implemented after the note taking project has been active for a while with little downtime to due low implementation complexity. The project not having multiple web API backends or Rauthy instances helps reduce the amount of time needed to integrate into the rest of the project.
+
+2. PostgreSQL and YugabyteDB provide built-in full-text search combined with trigram indexing. Extending the codebase to support searching for notes by title, description, typo tolerance and partial-word substring matching would require enhancing SQL queries and the backend. The backend could use GET with parameters which would enable bookmarks or using JSON payloads to describe what is to searched for.
+
+3. Sharing could have tiers about which role gets to see information within the note. The author could highlight the text, photo, PDF, Markdown and etc then select within a panel on the side of the website user interface or from a dropdown that appears close to the highlighted area. From the user interface a list of users can be assigned permission to see the content or to not see the content. The author can set up the note to not show information to shared users by default then they grant view access on a per user or role basis. Or the author could grant view access to the document then restrict on a per content basis.
+
+4. A web user interface would help with hiding a note from users that have had the share permissions changed or revoked since last opening it. By using Rust and Axum using WebSockets would enable this feature without using user actions or polling techniques. The database used for notes could hold the WebSocket authentication tickets. At a later date a Valkey instance and/or another PostgreSQL database can be stood up to hold the authentication tickets. This is to take pressure off the database meant to hold notes.
 
 <!-- END USER NOTES -->
 
