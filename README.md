@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-05 implementation candidate (qualification blocked).** Rauthy/OIDC validation, local profiles, team administration, single-use invitations and central resource authorization with read-side PostgreSQL RLS are present. No resource REST routes or content writes until NOTE-06/07. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
+**NOTE-06 implementation candidate (qualification blocked).** Rauthy/OIDC, users/teams, central resource authorization and RLS, collection CRUD, hierarchy and lifecycle are present. Note CRUD and share management remain NOTE-07/09. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -24,6 +24,8 @@ Add personal project notes here.
 - [NOTE-03 report](docs/implementation/NOTE-03.md)
 - [NOTE-04 report](docs/implementation/NOTE-04.md)
 - [NOTE-05 report](docs/implementation/NOTE-05.md)
+- [NOTE-06 report](docs/implementation/NOTE-06.md)
+- [Collections API contracts and cURL examples](docs/COLLECTIONS.md)
 - [Resource authorization and RLS](docs/AUTHORIZATION.md)
 - [Profiles, teams and invitations: complete API contracts and examples](docs/ACCOUNTS.md)
 - [Rauthy setup and identity tests](docs/IDENTITY.md)
@@ -55,7 +57,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-05-authorization Notes_Service_NOTE-05.bundle notes-service
+git clone -b feature/NOTE-06-collections Notes_Service_NOTE-06.bundle notes-service
 cd notes-service
 ```
 
@@ -117,7 +119,7 @@ Stop with `docker compose down` (named DB volume retained). **Do not run `docker
 
 | Name | Default | Meaning |
 |---|---|---|
-| `NOTES_ENV` | none | Must be `development` at NOTE-05; otherwise startup fails |
+| `NOTES_ENV` | none | Must be `development` at NOTE-06; otherwise startup fails |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
 | `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
@@ -134,7 +136,7 @@ For external PostgreSQL, use TLS with `sslmode=verify-full` and a trusted CA. Th
 
 ## REST API reference (implemented candidate)
 
-Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe, profiles and team administration are implemented candidates. No note endpoints are implemented yet. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
+Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe, profiles and team administration are implemented candidates. Collections and their child/note-summary listings are implemented candidates; note CRUD and share mutations are not yet exposed. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
 
 | Method | Route | Inputs | Success / error |
 |---|---|---|---|
@@ -163,11 +165,32 @@ All application routes below require a bearer access token. Path identifiers are
 | DELETE | `/api/v1/teams/{id}/invitations/{inviteId}` | none | 204 |
 | POST | `/api/v1/team-invitations/accept` | token | 200 team |
 
+### Collection API
+
+See [COLLECTIONS.md](docs/COLLECTIONS.md) for full permissions, parameters, responses and cURL examples for every operation. All paths require bearer authentication.
+
+| Method | Route | Inputs | Success |
+|---|---|---|---|
+| GET | `/api/v1/collections` | parentId?, after?, limit?, archived? | 200 page |
+| POST | `/api/v1/collections` | name, description?, parentId?, acceptInheritedAccess? | 201 collection |
+| GET | `/api/v1/collections/{id}` | id | 200 collection |
+| PATCH | `/api/v1/collections/{id}` | expectedVersion, name/description | 200 collection |
+| DELETE | `/api/v1/collections/{id}` | expectedVersion query | 204 |
+| GET | `/api/v1/collections/{id}/children` | after?, limit?, archived? | 200 page |
+| GET | `/api/v1/collections/{id}/notes` | after?, limit?, archived? | 200 note metadata page |
+| POST | `/api/v1/collections/{id}/move` | expectedVersion, parentId (UUID/null), confirmExposure? | 200 collection |
+| POST | `/api/v1/collections/{id}/archive` | expectedVersion | 200 collection |
+| POST | `/api/v1/collections/{id}/unarchive` | expectedVersion | 200 collection |
+| POST | `/api/v1/collections/{id}/restore` | expectedVersion, confirmExposure? | 200 collection |
+
+Collection-specific errors: 412 `EXPOSURE_CONFIRMATION_REQUIRED`, 422 `INVALID_HIERARCHY`; regular errors and security rules apply. Collection duplication, owner trash listing/purge and note CRUD are deferred to their planned PRs.
+
 For example, with a short-lived access token:
 
 ```sh
 curl -fsS -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:8080/api/v1/users/me
 curl -fsS -X POST -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"name":"Engineering"}' http://127.0.0.1:8080/api/v1/teams
+curl -fsS -X POST -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"name":"Engineering"}' http://127.0.0.1:8080/api/v1/collections
 ```
 
 In existing Rauthy installations enable `email` in allowed/default client scopes before using email invitations; bootstrap only creates clients in fresh deployments. No invitation email is sent by the Notes backend; deliver the single-use token privately. Team membership does not confer access to private notes. Pagination is bounded; local disable is checked live. 400 invalid input; 401 invalid/missing token; 403 permission/local-disabled; 404 missing/inaccessible resource or invalid invitation; 409 stale version; 503 dependency unavailable. Full examples and security semantics are in [ACCOUNTS.md](docs/ACCOUNTS.md).
@@ -223,7 +246,7 @@ If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only w
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-05 extends the NOTE-04 candidate branch. None of `note-01` through `note-05` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-06 extends the NOTE-05 candidate branch. None of `note-01` through `note-06` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 

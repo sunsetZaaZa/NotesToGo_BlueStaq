@@ -1,5 +1,12 @@
 # Changelog
 
+## NOTE-06 candidate (unqualified)
+
+- Add guarded collection CRUD, hierarchy, archive, atomic trash and restoration, and authorized note-summary listing.
+- Check exposure, redact hidden parents, serialize moves, and permanently revoke invalidated grant chains.
+- Preserve earlier deletion batches and valid dormant grants subject to current exposure confirmation; snapshot affected note revisions.
+- Add endpoint contracts, cURL documentation, role checks and disposable PostgreSQL integration coverage (not run here).
+
 ## NOTE-05 candidate (unqualified)
 
 - Add central bounded ACL evaluator, one-source delegation checks, parent redaction and typed Rust guards.
