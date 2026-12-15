@@ -34,6 +34,8 @@ def main():
     assert rejected.returncode != 0, "production mode should fail at NOTE-01"
     for key in ("NOTES_DATABASE_URL", "NOTES_DATABASE_URL_FILE", "NOTES_DB_MAX_CONNECTIONS"):
         env.pop(key, None)
+    for key in ("NOTES_OIDC_ISSUER", "NOTES_OIDC_DEV_TRANSPORT", "NOTES_OIDC_AUDIENCE", "NOTES_OIDC_CLIENT", "NOTES_OIDC_SCOPE"):
+        env.pop(key, None)
     env["NOTES_ENV"] = "development"
     env["NOTES_BIND"] = "0.0.0.0:8080"
     rejected = subprocess.run([str(BINARY)], env=env, capture_output=True, timeout=5)
@@ -61,6 +63,8 @@ def main():
         assert body["error"]["requestId"] == ready_id and ready_id != identifier
         status, _, body = get(base + "/api/v1/notes")
         assert status == 404 and body["error"]["code"] == "NOT_FOUND"
+        status, _, body = get(base + "/api/v1/identity")
+        assert status == 401 and body["error"]["code"] == "INVALID_ACCESS_TOKEN"
         process.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
         assert process.wait(timeout=10) == 0, "graceful shutdown returned nonzero"
         print("PASS: config rejection, live 200, ready 503, absent route 404, graceful shutdown")
