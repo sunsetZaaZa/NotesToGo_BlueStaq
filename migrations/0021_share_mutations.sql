@@ -61,7 +61,8 @@ BEGIN
  END IF;
  share_key:=s.id;
  IF op IN ('create','replace','add','edit') THEN
-  IF entries IS NULL OR jsonb_typeof(entries)<>'array' OR jsonb_array_length(entries)>100 THEN RAISE SQLSTATE 'P0400'; END IF;
+  IF entries IS NULL OR jsonb_typeof(entries)<>'array' THEN RAISE SQLSTATE 'P0400'; END IF;
+  IF jsonb_array_length(entries)>100 THEN RAISE SQLSTATE 'P0400'; END IF;
   IF (op IN ('create','add','edit') AND jsonb_array_length(entries)=0) OR (op='edit' AND jsonb_array_length(entries)<>1) THEN RAISE SQLSTATE 'P0400'; END IF;
   -- Validate complete request before applying any change. No mutable grant identity.
   FOR item IN SELECT * FROM jsonb_to_recordset(entries) AS x("userId" uuid,mask integer,"sourceGrantId" uuid) LOOP
@@ -112,7 +113,7 @@ BEGIN
    END IF;
    INSERT INTO public.audit_events(actor_id,action,resource_id,share_id,metadata,correlation_id)
     VALUES(actor,CASE WHEN old_mask=0 THEN 'share.recipient_added' ELSE 'share.recipient_updated' END,s.resource_id,share_key,
-    jsonb_build_object('grantId',changed,'userId',item."userId",'oldPermissions',public.share_permission_json(old_mask),'newPermissions',public.share_permission_json(item.mask)),request_id);
+    jsonb_build_object('grantId',changed,'userId',item."userId",'sourceGrantId',CASE WHEN old_mask=0 THEN item."sourceGrantId" ELSE g.source_grant_id END,'oldPermissions',public.share_permission_json(old_mask),'newPermissions',public.share_permission_json(item.mask)),request_id);
   END LOOP;
  END IF;
  IF op='revoke' THEN UPDATE public.shares SET revoked_at=now() WHERE id=share_key; END IF;

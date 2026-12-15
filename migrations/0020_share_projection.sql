@@ -7,13 +7,13 @@ LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,public,pg_temp AS $$
 $$;
 CREATE FUNCTION public.share_can_inspect(s public.shares) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
- SELECT coalesce(public.acl_actor()=s.owner_id OR
- (public.acl_actor()=s.grantor_id AND (public.acl_mask(s.resource_id)&9)=9),false)
+ SELECT coalesce(public.acl_actor()=($1).owner_id OR
+ (public.acl_actor()=($1).grantor_id AND (public.acl_mask(($1).resource_id)&9)=9),false)
 $$;
 CREATE FUNCTION public.share_summary(s public.shares) RETURNS jsonb
 LANGUAGE sql STABLE SET search_path=pg_catalog,public,pg_temp AS $$
- SELECT jsonb_build_object('id',s.id,'resourceId',s.resource_id,'resourceType',s.resource_kind,
- 'sharedBy',s.grantor_id,'version',s.version,'revokedAt',s.revoked_at,'createdAt',s.created_at,'updatedAt',s.updated_at)
+ SELECT jsonb_build_object('id',($1).id,'resourceId',($1).resource_id,'resourceType',($1).resource_kind,
+ 'sharedBy',($1).grantor_id,'version',($1).version,'revokedAt',($1).revoked_at,'createdAt',($1).created_at,'updatedAt',($1).updated_at)
 $$;
 CREATE FUNCTION public.share_get(target uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
