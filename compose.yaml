@@ -7,6 +7,7 @@ services:
       NOTES_BIND: 0.0.0.0:8080
       NOTES_ALLOW_NON_LOOPBACK: "true"
       NOTES_DATABASE_URL_FILE: /db-secret/url
+      NOTES_STORAGE_ROOT: /var/lib/notes/attachments
       NOTES_OIDC_ISSUER: http://localhost:8081/auth/v1/
       NOTES_OIDC_DEV_TRANSPORT: http://rauthy:8080/auth/v1/
       NOTES_OIDC_AUDIENCE: notes-cli
@@ -14,6 +15,7 @@ services:
       NOTES_OIDC_SCOPE: openid
     volumes:
       - runtime_secret:/db-secret:ro
+      - attachment_data:/var/lib/notes/attachments
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -128,6 +130,7 @@ networks:
   identity_edge:
   mail_edge:
 volumes:
+  attachment_data:
   postgres_data:
   runtime_secret:
   migrator_secret:
