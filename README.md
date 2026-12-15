@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-06 implementation candidate (qualification blocked).** Rauthy/OIDC, users/teams, central resource authorization and RLS, collection CRUD, hierarchy and lifecycle are present. Note CRUD and share management remain NOTE-07/09. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
+**NOTE-07 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Public revision history and share management remain NOTE-08/09. Cargo.lock has not been generated because Cargo and registry access were unavailable. This is not a production deployment.
 
 ## Design and roadmap
 
@@ -25,6 +25,8 @@ Add personal project notes here.
 - [NOTE-04 report](docs/implementation/NOTE-04.md)
 - [NOTE-05 report](docs/implementation/NOTE-05.md)
 - [NOTE-06 report](docs/implementation/NOTE-06.md)
+- [NOTE-07 report](docs/implementation/NOTE-07.md)
+- [Notes API, content schema and examples](docs/NOTES.md)
 - [Collections API contracts and cURL examples](docs/COLLECTIONS.md)
 - [Resource authorization and RLS](docs/AUTHORIZATION.md)
 - [Profiles, teams and invitations: complete API contracts and examples](docs/ACCOUNTS.md)
@@ -37,6 +39,7 @@ Exact direct dependency pins are in `Cargo.toml`; full transitive versions requi
 
 | Library | Version | Use |
 |---|---|---|
+| pulldown-cmark | 0.13.4 | CommonMark/GFM text extraction and link validation; no HTML rendering |
 | Axum | 0.8.9 | HTTP routes, middleware and JSON responses |
 | Tokio | 1.50.0 | Async runtime, sockets and shutdown signals |
 | Serde | 1.0.228 | Typed JSON responses |
@@ -57,7 +60,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-06-collections Notes_Service_NOTE-06.bundle notes-service
+git clone -b feature/NOTE-07-notes Notes_Service_NOTE-07.bundle notes-service
 cd notes-service
 ```
 
@@ -136,7 +139,7 @@ For external PostgreSQL, use TLS with `sslmode=verify-full` and a trusted CA. Th
 
 ## REST API reference (implemented candidate)
 
-Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe, profiles and team administration are implemented candidates. Collections and their child/note-summary listings are implemented candidates; note CRUD and share mutations are not yet exposed. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
+Base URL: `http://127.0.0.1:8080`. The health routes do not require authentication. No path, query or body parameters are defined for them. GET is the primary method; HEAD returns the same status and headers without a response body. The authenticated identity probe, profiles and team administration are implemented candidates. Collections and notes are implemented candidates; public revision history and share mutations are not yet exposed. OpenAPI: [docs/openapi.json](docs/openapi.json) (static contract; hosted Swagger UI is later).
 
 | Method | Route | Inputs | Success / error |
 |---|---|---|---|
@@ -182,6 +185,31 @@ See [COLLECTIONS.md](docs/COLLECTIONS.md) for full permissions, parameters, resp
 | POST | `/api/v1/collections/{id}/archive` | expectedVersion | 200 collection |
 | POST | `/api/v1/collections/{id}/unarchive` | expectedVersion | 200 collection |
 | POST | `/api/v1/collections/{id}/restore` | expectedVersion, confirmExposure? | 200 collection |
+| GET | `/api/v1/notes` | collectionId?, rootOnly?, archived?, after?, limit? | 200 metadata page |
+| GET | `/api/v1/notes/{id}` | id | 200 full note |
+| POST | `/api/v1/notes` | title, contentFormat, contentSchemaVersion, content, collectionId?, acceptInheritedAccess? | 201 full note |
+| PATCH | `/api/v1/notes/{id}` | expectedVersion, title and/or complete format/schema/content triple | 200 full note |
+| DELETE | `/api/v1/notes/{id}` | expectedVersion query | 204 |
+| POST | `/api/v1/notes/{id}/move` | expectedVersion, collectionId (UUID/null), confirmExposure? | 200 full note |
+| POST | `/api/v1/notes/{id}/restore` | expectedVersion, confirmExposure? | 200 full note |
+
+Note writes require read/edit or appropriate collection/owner authority; every accepted mutation creates an atomic revision. Read-only recipients cannot edit; edit does not imply sharing. Stale versions return 409. Notes support `plain_text`, `markdown` and `rich_text` (schema 1); body max 3 MiB, compact content max 2 MiB, rich depth 32 and 20,000 nodes; duplicate document keys rejected. Search extraction prefix limited to 128 KiB; full content preserved. List/GET use RLS. Explicit inherited exposure acceptance required for shared destinations. See [NOTES.md](docs/NOTES.md) for complete rich-text vocabulary, permission rules and errors (including 413 and 422).
+
+```bash
+BASE_URL=http://127.0.0.1:8080
+curl -fsS -X POST "$BASE_URL/api/v1/notes" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"title":"Plain","contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"A note"}}'
+curl -fsS -X POST "$BASE_URL/api/v1/notes" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"title":"Markdown","contentFormat":"markdown","contentSchemaVersion":1,"content":{"text":"# Meeting\n- [ ] Review"}}'
+curl -fsS -X POST "$BASE_URL/api/v1/notes" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"title":"Rich","contentFormat":"rich_text","contentSchemaVersion":1,"content":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Hello","marks":[{"type":"bold"}]}]}]}}'
+# Set NOTE_ID and COLLECTION_ID using previous create responses.
+curl -fsS "$BASE_URL/api/v1/notes?limit=50" -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -fsS "$BASE_URL/api/v1/notes/$NOTE_ID" -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -fsS -X PATCH "$BASE_URL/api/v1/notes/$NOTE_ID" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"expectedVersion":1,"title":"Updated"}'
+curl -fsS -X POST "$BASE_URL/api/v1/notes/$NOTE_ID/move" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d "{\"expectedVersion\":2,\"collectionId\":\"$COLLECTION_ID\"}"
+curl -fsS -X DELETE "$BASE_URL/api/v1/notes/$NOTE_ID?expectedVersion=3" -H "Authorization: Bearer $ACCESS_TOKEN"
+curl -fsS -X POST "$BASE_URL/api/v1/notes/$NOTE_ID/restore" -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' -d '{"expectedVersion":4}'
+```
+For PowerShell use `curl.exe` with JSON files (`--data-binary '@payload.json'`); Postman and Bruno can use Bearer Auth and the JSON above or import [OpenAPI](docs/openapi.json). Runtime qualification is pending.
+
 
 Collection-specific errors: 412 `EXPOSURE_CONFIRMATION_REQUIRED`, 422 `INVALID_HIERARCHY`; regular errors and security rules apply. Collection duplication, owner trash listing/purge and note CRUD are deferred to their planned PRs.
 

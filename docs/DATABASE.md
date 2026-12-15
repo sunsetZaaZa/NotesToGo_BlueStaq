@@ -1,4 +1,4 @@
-# Database setup and schema (NOTE-06 candidate)
+# Database setup and schema (NOTE-07 candidate)
 
 ## Model and decisions
 
@@ -25,7 +25,7 @@ erDiagram
     RESOURCES ||--o{ USER_RESOURCE_PREFERENCES : organized
 ```
 
-Migration order: 0001 identity/team, 0002 resource catalog, 0003 note/revisions, 0004 sharing, 0005 organization/audit, 0006 attachment metadata/jobs, 0007 role boundary/source owner, 0008 default function privileges, 0009 restricted user/team administration grants, 0010 bounded ACL evaluation, 0011 resource RLS, 0012 collection helpers, 0013 guarded collection mutations, 0014 batch trash/restore. `resources` has generated subtype detail keys and deferred reciprocal foreign keys, preventing incomplete or wrong-kind rows at commit. Team owner must match exactly one member with role owner; transfer updates both in one transaction. Same-owner parent FK prohibits cross-owner and non-collection parents; cycle/depth checks enforced by NOTE-06 collection mutations. Note format checks are shallow JSONB shape checks, not rich-text semantic validation. Generated `simple` search vector indexes title and server-extracted text. Grant source must refer to a grant received by the grantor under the same owner, and source is mandatory unless grantor is owner. Exact ancestry, capability ceilings and source state/cycles are evaluated centrally in 0010; durable cascade revocation and share version updates remain NOTE-09. The numeric permission mask is documented in 0004; collection responses expose effective masks, not delegation authority. Revisions have no runtime DML; audit permits append-only INSERT for user/team actions with no runtime read, update or delete. NOTE-05/08 must restrict future DML. Contiguous revisions and full semantic invariants are not claimed solely from the DDL.
+Migration order: 0001 identity/team, 0002 resource catalog, 0003 note/revisions, 0004 sharing, 0005 organization/audit, 0006 attachment metadata/jobs, 0007 role boundary/source owner, 0008 default function privileges, 0009 restricted user/team administration grants, 0010 bounded ACL evaluation, 0011 resource RLS, 0012 collection helpers, 0013 guarded collection mutations, 0014 batch trash/restore, 0015 note creation/update, 0016 note move/delete/restore. `resources` has generated subtype detail keys and deferred reciprocal foreign keys, preventing incomplete or wrong-kind rows at commit. Team owner must match exactly one member with role owner; transfer updates both in one transaction. Same-owner parent FK prohibits cross-owner and non-collection parents; cycle/depth checks enforced by NOTE-06 collection mutations. Note format checks are shallow JSONB shape checks, not rich-text semantic validation. Generated `simple` search vector indexes title and server-extracted text. Grant source must refer to a grant received by the grantor under the same owner, and source is mandatory unless grantor is owner. Exact ancestry, capability ceilings and source state/cycles are evaluated centrally in 0010; durable cascade revocation and share version updates remain NOTE-09. The numeric permission mask is documented in 0004; collection responses expose effective masks, not delegation authority. Revisions have no runtime DML; audit permits append-only INSERT for user/team actions with no runtime read, update or delete. NOTE-05/08 must restrict future DML. Contiguous revisions and full semantic invariants are not claimed solely from the DDL.
 
 ## Roles and lifecycle
 
@@ -97,3 +97,7 @@ Migration files are append-only once distributed; never modify applied SQL or re
 ## NOTE-06 collection writes
 
 The runtime role executes fixed-search-path guarded collection functions only, not unrestricted table DML. Mutation and audit share the ACL lock and transaction. Migrations 0012–0014 implement safe hierarchy, exposure checks, permanent invalid-grant revocation on moves, archive and batch delete/restore with note snapshots. See [COLLECTIONS.md](COLLECTIONS.md). Database migration/runtime tests are still unexecuted.
+
+## NOTE-07 note writes
+
+Migrations 0015–0016 add guarded note mutations. Note creation and every version bump atomically persist a full immutable snapshot via the existing private snapshot helper. Server-derived search text is bounded to 128 KiB; JSONB source remains complete. SQL validates the storage envelope; full semantic content validation is in Rust (trusted runtime boundary). No raw runtime DML on notes or revisions. See [NOTES.md](NOTES.md).

@@ -1,5 +1,11 @@
 # Changelog
 
+## NOTE-07 candidate (unqualified)
+
+- Add note CRUD, same-owner collection placement and recoverable deletion with atomic versioned snapshots.
+- Preserve plain text, CommonMark/GFM source and restricted v1 rich text; reject malformed content and duplicate keys.
+- Add permission-filtered note metadata listings, server-derived search prefix, API contracts, and disposable database regression tests (not executed here).
+
 ## NOTE-06 candidate (unqualified)
 
 - Add guarded collection CRUD, hierarchy, archive, atomic trash and restoration, and authorized note-summary listing.
