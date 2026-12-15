@@ -119,13 +119,15 @@ mod notes;
 mod revisions;
 mod shares;
 mod organization;
+mod search;
 fn ok(value:Value) -> Result<(Status,Value)> { Ok((Status::OK,value)) }
 fn created(value:Value) -> Result<(Status,Value)> { Ok((Status::CREATED,value)) }
 fn empty() -> Result<(Status,Value)> { Ok((Status::NO_CONTENT,Value::Null)) }
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
-        .route("/api/v1/notes",get(notes::list).post(notes::create).layer(axum::extract::DefaultBodyLimit::max(3*1024*1024)))
+        .route("/api/v1/search",get(search::search))
+        .route("/api/v1/notes",get(search::notes).post(notes::create).layer(axum::extract::DefaultBodyLimit::max(3*1024*1024)))
         .route("/api/v1/notes/{id}",get(notes::get_note).patch(notes::update).delete(notes::remove).layer(axum::extract::DefaultBodyLimit::max(3*1024*1024)))
         .route("/api/v1/notes/{id}/move",post(notes::move_note))
         .route("/api/v1/notes/{id}/restore",post(notes::restore))
@@ -133,10 +135,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/v1/notes/{id}/revisions/compare",get(revisions::compare))
         .route("/api/v1/notes/{id}/revisions/{version}",get(revisions::get_revision))
         .route("/api/v1/notes/{id}/revisions/{version}/restore",post(revisions::restore))
-        .route("/api/v1/collections",get(collections::list).post(collections::create))
+        .route("/api/v1/collections",get(search::collections).post(collections::create))
         .route("/api/v1/collections/{id}",get(collections::get_collection).patch(collections::update).delete(collections::remove))
-        .route("/api/v1/collections/{id}/children",get(collections::children))
-        .route("/api/v1/collections/{id}/notes",get(collections::notes))
+        .route("/api/v1/collections/{id}/children",get(search::children))
+        .route("/api/v1/collections/{id}/notes",get(search::collection_notes))
         .route("/api/v1/collections/{id}/move",post(collections::move_collection))
         .route("/api/v1/collections/{id}/archive",post(collections::archive))
         .route("/api/v1/collections/{id}/unarchive",post(collections::unarchive))

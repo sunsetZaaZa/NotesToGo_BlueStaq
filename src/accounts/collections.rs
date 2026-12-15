@@ -22,7 +22,6 @@ impl From<crate::authorization::AccessError> for Fault {
     }
 }
 const COLLECTION: &str = "jsonb_build_object('id',r.id,'ownerId',r.owner_id,'createdBy',r.created_by,'parentId',public.acl_visible_parent(r.id),'name',c.name,'description',c.description,'version',r.version,'archivedAt',r.archived_at,'effectivelyArchived',public.collection_effectively_archived(r.id),'createdAt',r.created_at,'updatedAt',r.updated_at,'permissions',public.acl_mask(r.id))";
-const NOTE: &str = "jsonb_build_object('id',r.id,'ownerId',r.owner_id,'createdBy',r.created_by,'parentId',public.acl_visible_parent(r.id),'title',n.title,'contentFormat',n.content_format,'contentSchemaVersion',n.content_schema_version,'version',r.version,'archivedAt',r.archived_at,'effectivelyArchived',public.collection_effectively_archived(r.id),'createdAt',r.created_at,'updatedAt',r.updated_at,'permissions',public.acl_mask(r.id))";
 pub(super) async fn get_one(s:&mut Session<'_>,target:Uuid)->Result<Value> {
     crate::authorization::require(&mut s.tx,target,&[crate::authorization::Capability::Read]).await?;
     sqlx::query_scalar(&format!("SELECT {COLLECTION} FROM public.resources r JOIN public.collections c ON c.resource_id=r.id WHERE r.id=$1"))
@@ -44,30 +43,7 @@ pub(super) struct Version { expected_version:i64 }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub(super) struct Restore { expected_version:i64, #[serde(default)] confirm_exposure:bool }
-#[derive(Deserialize)]
-#[serde(rename_all="camelCase",deny_unknown_fields)]
-pub(super) struct Listing { parent_id:Option<Uuid>, after:Option<Uuid>, limit:Option<i64>, #[serde(default)] archived:bool }
-#[derive(Deserialize)]
-#[serde(rename_all="camelCase",deny_unknown_fields)]
-pub(super) struct Children { after:Option<Uuid>, limit:Option<i64>, #[serde(default)] archived:bool }
-async fn page(s:&mut Session<'_>,parent:Option<Uuid>,after:Option<Uuid>,limit:Option<i64>,archived:bool,notes:bool)->Result<Value> {
-    let n=Page{after,limit}.size()?;
-    if let Some(id)=parent { get_one(s,id).await?; }
-    let (projection,join)=if notes {(NOTE,"public.notes n ON n.resource_id=r.id")}else{(COLLECTION,"public.collections c ON c.resource_id=r.id")};
-    let statement=format!("SELECT {projection} FROM public.resources r JOIN {join} WHERE public.acl_visible_parent(r.id) IS NOT DISTINCT FROM $1::uuid AND ($2::uuid IS NULL OR r.id>$2) AND ($3 OR NOT public.collection_effectively_archived(r.id)) ORDER BY r.id LIMIT $4");
-    let rows:Vec<Value>=sqlx::query_scalar(&statement).bind(parent).bind(after).bind(archived).bind(n+1).fetch_all(&mut *s.tx).await?;
-    Ok(paginated(rows,n,"id"))
-}
-endpoint!(list,s,q:std::result::Result<Query<Listing>,QueryRejection>;{
-    let q=query(q)?; ok(page(&mut s,q.parent_id,q.after,q.limit,q.archived,false).await?)
-});
 endpoint!(get_collection,s,p:std::result::Result<Path<Uuid>,PathRejection>;{ok(get_one(&mut s,path(p)?).await?)});
-endpoint!(children,s,p:std::result::Result<Path<Uuid>,PathRejection>,q:std::result::Result<Query<Children>,QueryRejection>;{
-    let q=query(q)?; ok(page(&mut s,Some(path(p)?),q.after,q.limit,q.archived,false).await?)
-});
-endpoint!(notes,s,p:std::result::Result<Path<Uuid>,PathRejection>,q:std::result::Result<Query<Children>,QueryRejection>;{
-    let q=query(q)?; ok(page(&mut s,Some(path(p)?),q.after,q.limit,q.archived,true).await?)
-});
 endpoint!(create,s,b:std::result::Result<Json<Create>,JsonRejection>;{
     let b=body(b)?;
     let target:Uuid=sqlx::query_scalar("SELECT public.collection_create($1,$2,$3,$4,$5)")

@@ -32,20 +32,6 @@ pub(super) struct Version {expected_version:i64}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
 pub(super) struct Restore {expected_version:i64,#[serde(default)] confirm_exposure:bool}
-#[derive(Deserialize)]
-#[serde(rename_all="camelCase",deny_unknown_fields)]
-pub(super) struct Listing {collection_id:Option<Uuid>,#[serde(default)] root_only:bool,after:Option<Uuid>,limit:Option<i64>,#[serde(default)] archived:bool}
-endpoint!(list,s,q:std::result::Result<Query<Listing>,QueryRejection>;{
-    let q=query(q)?;let n=Page{after:q.after,limit:q.limit}.size()?;
-    if q.root_only && q.collection_id.is_some() {return Err(BAD);}
-    if let Some(parent)=q.collection_id {
-        let visible:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM public.collections WHERE resource_id=$1)").bind(parent).fetch_one(&mut *s.tx).await?;
-        if !visible {return Err(MISSING);}
-    }
-    let rows:Vec<Value>=sqlx::query_scalar(&format!("SELECT {METADATA} FROM public.resources r JOIN public.notes n ON n.resource_id=r.id WHERE ($1::uuid IS NULL OR public.acl_visible_parent(r.id)=$1) AND (NOT $2 OR public.acl_visible_parent(r.id) IS NULL) AND ($3::uuid IS NULL OR r.id>$3) AND ($4 OR NOT public.collection_effectively_archived(r.id)) ORDER BY r.id LIMIT $5"))
-        .bind(q.collection_id).bind(q.root_only).bind(q.after).bind(q.archived).bind(n+1).fetch_all(&mut *s.tx).await?;
-    ok(paginated(rows,n,"id"))
-});
 endpoint!(get_note,s,p:std::result::Result<Path<Uuid>,PathRejection>;{ok(get_one(&mut s,path(p)?).await?)});
 endpoint!(create,s,b:std::result::Result<Json<Create>,JsonRejection>;{
     let b=body(b)?;let title=text(b.title,512,true)?;let search=validate(&b.content_format,b.content_schema_version,&b.content)?;
