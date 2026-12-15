@@ -1,0 +1,24 @@
+meta {
+  name: listTagsHead
+  type: http
+  seq: 83
+}
+
+head {
+  url: {{baseUrl}}/api/v1/tags
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+tests {
+  test("Expected HTTP status", function() {
+    expect([200]).to.include(res.getStatus());
+  });
+  test("Request correlation ID", function() {
+    expect(res.getHeader("x-request-id")).to.match(/^[0-9a-f-]{36}$/i);
+  });
+}

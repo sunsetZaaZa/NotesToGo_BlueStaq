@@ -1,0 +1,1428 @@
+{
+  "getLiveness": {
+    "method": "GET",
+    "path": "/health/live",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getLivenessHead": {
+    "method": "HEAD",
+    "path": "/health/live",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getReadiness": {
+    "method": "GET",
+    "path": "/health/ready",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getReadinessHead": {
+    "method": "HEAD",
+    "path": "/health/ready",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getIdentity": {
+    "method": "GET",
+    "path": "/api/v1/identity",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "headIdentity": {
+    "method": "HEAD",
+    "path": "/api/v1/identity",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getProfile": {
+    "method": "GET",
+    "path": "/api/v1/users/me",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getProfileHead": {
+    "method": "HEAD",
+    "path": "/api/v1/users/me",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "updateProfile": {
+    "method": "PATCH",
+    "path": "/api/v1/users/me",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"displayName\": \"Example profile\"\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "directory": {
+    "method": "GET",
+    "path": "/api/v1/users/directory",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "directoryHead": {
+    "method": "HEAD",
+    "path": "/api/v1/users/directory",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listTeams": {
+    "method": "GET",
+    "path": "/api/v1/teams",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listTeamsHead": {
+    "method": "HEAD",
+    "path": "/api/v1/teams",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "createTeam": {
+    "method": "POST",
+    "path": "/api/v1/teams",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"name\": \"Example team\",\n  \"description\": \"Disposable API example\"\n}",
+    "multipart": false,
+    "success": [
+      201
+    ]
+  },
+  "getTeam": {
+    "method": "GET",
+    "path": "/api/v1/teams/{{teamId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getTeamHead": {
+    "method": "HEAD",
+    "path": "/api/v1/teams/{{teamId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "updateTeam": {
+    "method": "PATCH",
+    "path": "/api/v1/teams/{{teamId}}",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"name\": \"Updated example team\"\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "deleteTeam": {
+    "method": "DELETE",
+    "path": "/api/v1/teams/{{teamId}}",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "listMembers": {
+    "method": "GET",
+    "path": "/api/v1/teams/{{teamId}}/members",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listMembersHead": {
+    "method": "HEAD",
+    "path": "/api/v1/teams/{{teamId}}/members",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "changeRole": {
+    "method": "PATCH",
+    "path": "/api/v1/teams/{{teamId}}/members/{{userId}}",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"role\": \"admin\"\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "removeMember": {
+    "method": "DELETE",
+    "path": "/api/v1/teams/{{teamId}}/members/{{userId}}",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "transferOwnership": {
+    "method": "POST",
+    "path": "/api/v1/teams/{{teamId}}/transfer-ownership",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"userId\": \"{{userId}}\"\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listInvitations": {
+    "method": "GET",
+    "path": "/api/v1/teams/{{teamId}}/invitations",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listInvitationsHead": {
+    "method": "HEAD",
+    "path": "/api/v1/teams/{{teamId}}/invitations",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "createInvitation": {
+    "method": "POST",
+    "path": "/api/v1/teams/{{teamId}}/invitations",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"targetUserId\": \"{{userId}}\",\n  \"role\": \"member\"\n}",
+    "multipart": false,
+    "success": [
+      201
+    ]
+  },
+  "revokeInvitation": {
+    "method": "DELETE",
+    "path": "/api/v1/teams/{{teamId}}/invitations/{{inviteId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "acceptInvitation": {
+    "method": "POST",
+    "path": "/api/v1/team-invitations/accept",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"token\": \"{{invitationToken}}\"\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listCollections": {
+    "method": "GET",
+    "path": "/api/v1/collections",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listCollectionsHead": {
+    "method": "HEAD",
+    "path": "/api/v1/collections",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "createCollection": {
+    "method": "POST",
+    "path": "/api/v1/collections",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"name\": \"Example collection\"\n}",
+    "multipart": false,
+    "success": [
+      201
+    ]
+  },
+  "getCollection": {
+    "method": "GET",
+    "path": "/api/v1/collections/{{collectionId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getCollectionHead": {
+    "method": "HEAD",
+    "path": "/api/v1/collections/{{collectionId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "updateCollection": {
+    "method": "PATCH",
+    "path": "/api/v1/collections/{{collectionId}}",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"name\": \"Renamed collection\"\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "deleteCollection": {
+    "method": "DELETE",
+    "path": "/api/v1/collections/{{collectionId}}",
+    "query": {
+      "expectedVersion": "{{expectedVersion}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "listCollectionChildren": {
+    "method": "GET",
+    "path": "/api/v1/collections/{{collectionId}}/children",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listCollectionChildrenHead": {
+    "method": "HEAD",
+    "path": "/api/v1/collections/{{collectionId}}/children",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listCollectionNotes": {
+    "method": "GET",
+    "path": "/api/v1/collections/{{collectionId}}/notes",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listCollectionNotesHead": {
+    "method": "HEAD",
+    "path": "/api/v1/collections/{{collectionId}}/notes",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "moveCollection": {
+    "method": "POST",
+    "path": "/api/v1/collections/{{collectionId}}/move",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"parentId\": null\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "archiveCollection": {
+    "method": "POST",
+    "path": "/api/v1/collections/{{collectionId}}/archive",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "unarchiveCollection": {
+    "method": "POST",
+    "path": "/api/v1/collections/{{collectionId}}/unarchive",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "restoreCollection": {
+    "method": "POST",
+    "path": "/api/v1/collections/{{collectionId}}/restore",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listNotes": {
+    "method": "GET",
+    "path": "/api/v1/notes",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listNotesHead": {
+    "method": "HEAD",
+    "path": "/api/v1/notes",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "createNote": {
+    "method": "POST",
+    "path": "/api/v1/notes",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"title\": \"Example note\",\n  \"contentFormat\": \"markdown\",\n  \"contentSchemaVersion\": 1,\n  \"content\": {\n    \"text\": \"# Example\\n\\nDatabase requirements\"\n  }\n}",
+    "multipart": false,
+    "success": [
+      201
+    ]
+  },
+  "getNote": {
+    "method": "GET",
+    "path": "/api/v1/notes/{{noteId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getNoteHead": {
+    "method": "HEAD",
+    "path": "/api/v1/notes/{{noteId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "updateNote": {
+    "method": "PATCH",
+    "path": "/api/v1/notes/{{noteId}}",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"title\": \"Updated example note\"\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "deleteNote": {
+    "method": "DELETE",
+    "path": "/api/v1/notes/{{noteId}}",
+    "query": {
+      "expectedVersion": "{{expectedVersion}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "moveNote": {
+    "method": "POST",
+    "path": "/api/v1/notes/{{noteId}}/move",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"collectionId\": null\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "restoreNote": {
+    "method": "POST",
+    "path": "/api/v1/notes/{{noteId}}/restore",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listRevisions": {
+    "method": "GET",
+    "path": "/api/v1/notes/{{noteId}}/revisions",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listRevisionsHead": {
+    "method": "HEAD",
+    "path": "/api/v1/notes/{{noteId}}/revisions",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "compareRevisions": {
+    "method": "GET",
+    "path": "/api/v1/notes/{{noteId}}/revisions/compare",
+    "query": {
+      "fromVersion": "{{fromVersion}}",
+      "toVersion": "{{toVersion}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "compareRevisionsHead": {
+    "method": "HEAD",
+    "path": "/api/v1/notes/{{noteId}}/revisions/compare",
+    "query": {
+      "fromVersion": "{{fromVersion}}",
+      "toVersion": "{{toVersion}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getRevision": {
+    "method": "GET",
+    "path": "/api/v1/notes/{{noteId}}/revisions/{{version}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getRevisionHead": {
+    "method": "HEAD",
+    "path": "/api/v1/notes/{{noteId}}/revisions/{{version}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "restoreRevision": {
+    "method": "POST",
+    "path": "/api/v1/notes/{{noteId}}/revisions/{{version}}/restore",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listNotesShares": {
+    "method": "GET",
+    "path": "/api/v1/notes/{{noteId}}/shares",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listNotesSharesHead": {
+    "method": "HEAD",
+    "path": "/api/v1/notes/{{noteId}}/shares",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "createNotesShare": {
+    "method": "POST",
+    "path": "/api/v1/notes/{{noteId}}/shares",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"recipients\": [\n    {\n      \"userId\": \"{{userId}}\",\n      \"permissions\": {\n        \"read\": true,\n        \"edit\": false,\n        \"share\": false\n      }\n    }\n  ]\n}",
+    "multipart": false,
+    "success": [
+      201
+    ]
+  },
+  "listCollectionsShares": {
+    "method": "GET",
+    "path": "/api/v1/collections/{{collectionId}}/shares",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listCollectionsSharesHead": {
+    "method": "HEAD",
+    "path": "/api/v1/collections/{{collectionId}}/shares",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "createCollectionsShare": {
+    "method": "POST",
+    "path": "/api/v1/collections/{{collectionId}}/shares",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"recipients\": [\n    {\n      \"userId\": \"{{userId}}\",\n      \"permissions\": {\n        \"read\": true,\n        \"edit\": false,\n        \"share\": false\n      }\n    }\n  ]\n}",
+    "multipart": false,
+    "success": [
+      201
+    ]
+  },
+  "getShare": {
+    "method": "GET",
+    "path": "/api/v1/shares/{{shareId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getShareHead": {
+    "method": "HEAD",
+    "path": "/api/v1/shares/{{shareId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "replaceShareRecipients": {
+    "method": "PATCH",
+    "path": "/api/v1/shares/{{shareId}}",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"recipients\": [\n    {\n      \"userId\": \"{{userId}}\",\n      \"permissions\": {\n        \"read\": true\n      }\n    }\n  ]\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "revokeShare": {
+    "method": "DELETE",
+    "path": "/api/v1/shares/{{shareId}}",
+    "query": {
+      "expectedVersion": "{{expectedVersion}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "listShareRecipients": {
+    "method": "GET",
+    "path": "/api/v1/shares/{{shareId}}/recipients",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listShareRecipientsHead": {
+    "method": "HEAD",
+    "path": "/api/v1/shares/{{shareId}}/recipients",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "addShareRecipients": {
+    "method": "POST",
+    "path": "/api/v1/shares/{{shareId}}/recipients",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"recipients\": [\n    {\n      \"userId\": \"{{userId}}\",\n      \"permissions\": {\n        \"read\": true\n      }\n    }\n  ]\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "editShareRecipient": {
+    "method": "PATCH",
+    "path": "/api/v1/shares/{{shareId}}/recipients/{{userId}}",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}},\n  \"permissions\": {\n    \"read\": true,\n    \"edit\": true,\n    \"share\": false\n  }\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "removeShareRecipient": {
+    "method": "DELETE",
+    "path": "/api/v1/shares/{{shareId}}/recipients/{{userId}}",
+    "query": {
+      "expectedVersion": "{{expectedVersion}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "leaveShareGrant": {
+    "method": "DELETE",
+    "path": "/api/v1/shares/{{shareId}}/grants/{{grantId}}/leave",
+    "query": {
+      "expectedVersion": "{{expectedVersion}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "getShareHistory": {
+    "method": "GET",
+    "path": "/api/v1/shares/{{shareId}}/history",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getShareHistoryHead": {
+    "method": "HEAD",
+    "path": "/api/v1/shares/{{shareId}}/history",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listIncomingShares": {
+    "method": "GET",
+    "path": "/api/v1/shared-with-me",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listIncomingSharesHead": {
+    "method": "HEAD",
+    "path": "/api/v1/shared-with-me",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listOutgoingShares": {
+    "method": "GET",
+    "path": "/api/v1/shared-by-me",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listOutgoingSharesHead": {
+    "method": "HEAD",
+    "path": "/api/v1/shared-by-me",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listTags": {
+    "method": "GET",
+    "path": "/api/v1/tags",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listTagsHead": {
+    "method": "HEAD",
+    "path": "/api/v1/tags",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "createTag": {
+    "method": "POST",
+    "path": "/api/v1/tags",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"label\": \"Example tag\"\n}",
+    "multipart": false,
+    "success": [
+      201
+    ]
+  },
+  "updateTag": {
+    "method": "PATCH",
+    "path": "/api/v1/tags/{{tagId}}",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"label\": \"Example tag\"\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "deleteTag": {
+    "method": "DELETE",
+    "path": "/api/v1/tags/{{tagId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "listNoteTags": {
+    "method": "GET",
+    "path": "/api/v1/notes/{{noteId}}/tags",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listNoteTagsHead": {
+    "method": "HEAD",
+    "path": "/api/v1/notes/{{noteId}}/tags",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "assignNoteTag": {
+    "method": "POST",
+    "path": "/api/v1/notes/{{noteId}}/tags",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"tagId\": \"{{tagId}}\",\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "removeNoteTag": {
+    "method": "DELETE",
+    "path": "/api/v1/notes/{{noteId}}/tags/{{tagId}}",
+    "query": {
+      "expectedVersion": "{{expectedVersion}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "setNoteFavorite": {
+    "method": "PUT",
+    "path": "/api/v1/notes/{{noteId}}/favorite",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "clearNoteFavorite": {
+    "method": "DELETE",
+    "path": "/api/v1/notes/{{noteId}}/favorite",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "setNotePin": {
+    "method": "PUT",
+    "path": "/api/v1/notes/{{noteId}}/pin",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "clearNotePin": {
+    "method": "DELETE",
+    "path": "/api/v1/notes/{{noteId}}/pin",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "setCollectionFavorite": {
+    "method": "PUT",
+    "path": "/api/v1/collections/{{collectionId}}/favorite",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "clearCollectionFavorite": {
+    "method": "DELETE",
+    "path": "/api/v1/collections/{{collectionId}}/favorite",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "setCollectionPin": {
+    "method": "PUT",
+    "path": "/api/v1/collections/{{collectionId}}/pin",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "clearCollectionPin": {
+    "method": "DELETE",
+    "path": "/api/v1/collections/{{collectionId}}/pin",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "listFavorites": {
+    "method": "GET",
+    "path": "/api/v1/favorites",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listFavoritesHead": {
+    "method": "HEAD",
+    "path": "/api/v1/favorites",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listPins": {
+    "method": "GET",
+    "path": "/api/v1/pins",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listPinsHead": {
+    "method": "HEAD",
+    "path": "/api/v1/pins",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "archiveNote": {
+    "method": "POST",
+    "path": "/api/v1/notes/{{noteId}}/archive",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "unarchiveNote": {
+    "method": "POST",
+    "path": "/api/v1/notes/{{noteId}}/unarchive",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "duplicateNote": {
+    "method": "POST",
+    "path": "/api/v1/notes/{{noteId}}/duplicate",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      201
+    ]
+  },
+  "duplicateCollection": {
+    "method": "POST",
+    "path": "/api/v1/collections/{{collectionId}}/duplicate",
+    "query": {},
+    "authenticated": true,
+    "body": "{\n  \"expectedVersion\": {{expectedVersion}}\n}",
+    "multipart": false,
+    "success": [
+      201
+    ]
+  },
+  "listTrash": {
+    "method": "GET",
+    "path": "/api/v1/trash",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listTrashHead": {
+    "method": "HEAD",
+    "path": "/api/v1/trash",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "purgeTrash": {
+    "method": "DELETE",
+    "path": "/api/v1/trash/{{trashId}}",
+    "query": {
+      "expectedVersion": "{{expectedVersion}}",
+      "confirm": "true"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "searchResources": {
+    "method": "GET",
+    "path": "/api/v1/search",
+    "query": {
+      "q": "{{query}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "searchResourcesHead": {
+    "method": "HEAD",
+    "path": "/api/v1/search",
+    "query": {
+      "q": "{{query}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listAttachments": {
+    "method": "GET",
+    "path": "/api/v1/notes/{{noteId}}/attachments",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "listAttachmentsHead": {
+    "method": "HEAD",
+    "path": "/api/v1/notes/{{noteId}}/attachments",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "uploadAttachment": {
+    "method": "POST",
+    "path": "/api/v1/notes/{{noteId}}/attachments",
+    "query": {
+      "expectedVersion": "{{expectedVersion}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": true,
+    "success": [
+      201
+    ]
+  },
+  "getAttachment": {
+    "method": "GET",
+    "path": "/api/v1/attachments/{{attachmentId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getAttachmentHead": {
+    "method": "HEAD",
+    "path": "/api/v1/attachments/{{attachmentId}}",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "deleteAttachment": {
+    "method": "DELETE",
+    "path": "/api/v1/attachments/{{attachmentId}}",
+    "query": {
+      "expectedVersion": "{{expectedVersion}}"
+    },
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      204
+    ]
+  },
+  "downloadAttachment": {
+    "method": "GET",
+    "path": "/api/v1/attachments/{{attachmentId}}/content",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "downloadAttachmentHead": {
+    "method": "HEAD",
+    "path": "/api/v1/attachments/{{attachmentId}}/content",
+    "query": {},
+    "authenticated": true,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getOpenApi": {
+    "method": "GET",
+    "path": "/openapi.json",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getOpenApiHead": {
+    "method": "HEAD",
+    "path": "/openapi.json",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getDocs": {
+    "method": "GET",
+    "path": "/docs",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getDocsHead": {
+    "method": "HEAD",
+    "path": "/docs",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getDocsSlash": {
+    "method": "GET",
+    "path": "/docs/",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getDocsSlashHead": {
+    "method": "HEAD",
+    "path": "/docs/",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getDocsAsset": {
+    "method": "GET",
+    "path": "/docs/{{asset}}",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  },
+  "getDocsAssetHead": {
+    "method": "HEAD",
+    "path": "/docs/{{asset}}",
+    "query": {},
+    "authenticated": false,
+    "body": null,
+    "multipart": false,
+    "success": [
+      200
+    ]
+  }
+}

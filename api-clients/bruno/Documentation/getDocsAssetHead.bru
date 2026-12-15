@@ -1,0 +1,20 @@
+meta {
+  name: getDocsAssetHead
+  type: http
+  seq: 127
+}
+
+head {
+  url: {{baseUrl}}/docs/{{asset}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("Expected HTTP status", function() {
+    expect([200]).to.include(res.getStatus());
+  });
+  test("Request correlation ID", function() {
+    expect(res.getHeader("x-request-id")).to.match(/^[0-9a-f-]{36}$/i);
+  });
+}

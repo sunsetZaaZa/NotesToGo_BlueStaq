@@ -1,0 +1,43 @@
+meta {
+  name: createCollectionsShare
+  type: http
+  seq: 65
+}
+
+post {
+  url: {{baseUrl}}/api/v1/collections/{{collectionId}}/shares
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "recipients": [
+      {
+        "userId": "{{userId}}",
+        "permissions": {
+          "read": true,
+          "edit": false,
+          "share": false
+        }
+      }
+    ]
+  }
+}
+
+script:pre-request {
+  if (bru.getEnvVar("allowWrites") !== "true") { throw new Error("Set allowWrites=true only on disposable data"); }
+}
+
+tests {
+  test("Expected HTTP status", function() {
+    expect([201]).to.include(res.getStatus());
+  });
+  test("Request correlation ID", function() {
+    expect(res.getHeader("x-request-id")).to.match(/^[0-9a-f-]{36}$/i);
+  });
+}

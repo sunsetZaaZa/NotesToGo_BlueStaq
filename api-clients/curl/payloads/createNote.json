@@ -1,0 +1,8 @@
+{
+  "title": "Example note",
+  "contentFormat": "markdown",
+  "contentSchemaVersion": 1,
+  "content": {
+    "text": "# Example\n\nDatabase requirements"
+  }
+}

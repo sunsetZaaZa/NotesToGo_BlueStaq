@@ -1,0 +1,35 @@
+meta {
+  name: updateProfile
+  type: http
+  seq: 9
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/users/me
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "expectedVersion": {{expectedVersion}},
+    "displayName": "Example profile"
+  }
+}
+
+script:pre-request {
+  if (bru.getEnvVar("allowWrites") !== "true") { throw new Error("Set allowWrites=true only on disposable data"); }
+}
+
+tests {
+  test("Expected HTTP status", function() {
+    expect([200]).to.include(res.getStatus());
+  });
+  test("Request correlation ID", function() {
+    expect(res.getHeader("x-request-id")).to.match(/^[0-9a-f-]{36}$/i);
+  });
+}

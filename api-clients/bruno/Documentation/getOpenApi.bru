@@ -1,0 +1,20 @@
+meta {
+  name: getOpenApi
+  type: http
+  seq: 120
+}
+
+get {
+  url: {{baseUrl}}/openapi.json
+  body: none
+  auth: none
+}
+
+tests {
+  test("Expected HTTP status", function() {
+    expect([200]).to.include(res.getStatus());
+  });
+  test("Request correlation ID", function() {
+    expect(res.getHeader("x-request-id")).to.match(/^[0-9a-f-]{36}$/i);
+  });
+}
