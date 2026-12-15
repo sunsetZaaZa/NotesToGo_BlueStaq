@@ -53,6 +53,7 @@ services:
     secrets: [postgres_bootstrap_password, notes_runtime_password, notes_migrator_password, rauthy_db_password]
     volumes:
       - ./infrastructure/postgres:/bootstrap:ro
+      - ./tests/postgres:/tests:ro
       - runtime_secret:/runtime-secret
       - migrator_secret:/migrator-secret
     restart: "no"

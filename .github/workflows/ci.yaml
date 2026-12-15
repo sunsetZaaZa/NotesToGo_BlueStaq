@@ -53,6 +53,18 @@ jobs:
           test "$(curl --silent --output /tmp/notes-ready.json --write-out '%{http_code}' http://127.0.0.1:8080/health/ready)" = 503
           python -c 'import json; assert json.load(open("/tmp/notes-ready.json"))["error"]["code"] == "NOT_READY"'
           test -z "$(docker compose port postgres 5432 2>/dev/null || true)"
+          docker compose run --rm --no-deps migrate
+          docker compose run --rm --no-deps --entrypoint bash db-bootstrap /tests/check.sh
+          docker compose stop postgres
+          test "$(curl --max-time 6 --silent --output /tmp/notes-ready.json --write-out '%{http_code}' http://127.0.0.1:8080/health/ready)" = 503
+          python -c 'import json; assert json.load(open("/tmp/notes-ready.json"))["error"]["code"] == "DATABASE_NOT_READY"'
+          docker compose start postgres
+          for i in $(seq 1 40); do
+            curl --max-time 6 --silent http://127.0.0.1:8080/health/ready >/tmp/notes-ready.json || true
+            if python -c 'import json; assert json.load(open("/tmp/notes-ready.json"))["error"]["code"] == "NOT_READY"' 2>/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
       - name: Clean isolated CI project
         if: always()
         run: docker compose down --volumes --remove-orphans
