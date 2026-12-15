@@ -6,8 +6,8 @@ migrator=$(cat /run/secrets/notes_migrator_password)
 identity=$(cat /run/secrets/rauthy_db_password)
 run() { local password=$1 user=$2 db=$3; shift 3; PGPASSWORD="$password" psql -X -q -v ON_ERROR_STOP=1 -h postgres -U "$user" -d "$db" "$@"; }
 run "$migrator" notes_migrator notes_service -f /tests/constraints.sql
-# NOTE-07 grants filtered reads and narrowly scoped collection and note functions only; raw DML denied.
-[[ $(run "$runtime" notes_runtime notes_service -Atc 'SELECT count(*) FROM public._sqlx_migrations WHERE success') == 16 ]]
+# NOTE-08 grants filtered reads and narrowly scoped collection and note functions only; raw DML denied.
+[[ $(run "$runtime" notes_runtime notes_service -Atc 'SELECT count(*) FROM public._sqlx_migrations WHERE success') == 19 ]]
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT NOT has_schema_privilege(current_user,'public','CREATE') AND NOT has_database_privilege(current_user,current_database(),'TEMP') AND has_table_privilege(current_user,'public.users','SELECT') AND NOT has_column_privilege(current_user,'public.users','enabled','UPDATE') AND NOT has_column_privilege(current_user,'public.users','subject','UPDATE') AND NOT has_table_privilege(current_user,'public.audit_events','SELECT,UPDATE,DELETE,TRUNCATE') AND NOT has_table_privilege(current_user,'public.resources','INSERT,UPDATE,DELETE,TRUNCATE')") == t ]]
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT NOT has_function_privilege(current_user,'public.valid_note_content(text,jsonb)','EXECUTE')") == t ]]
 expect_denied() { if run "$@" >/dev/null 2>&1; then echo 'Unexpected database access' >&2; exit 1; fi; }
@@ -38,3 +38,7 @@ echo 'PASS: PostgreSQL constraints, runtime restrictions and identity database i
 expect_denied "$runtime" notes_runtime notes_service -c "SELECT public.note_create('no actor','plain_text',1,'{\"text\":\"x\"}', 'x',NULL,false,gen_random_uuid())"
 expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.note_require(NULL,1,1)'
 [[ $(run "$runtime" notes_runtime notes_service -Atc "SELECT has_function_privilege(current_user,'public.note_create(text,text,integer,jsonb,text,uuid,boolean,uuid)','EXECUTE') AND NOT has_table_privilege(current_user,'public.notes','INSERT,UPDATE,DELETE,TRUNCATE') AND NOT has_table_privilege(current_user,'public.note_revisions','INSERT,UPDATE,DELETE,TRUNCATE')") == t ]]
+
+expect_denied "$runtime" notes_runtime notes_service -c 'UPDATE public.note_revisions SET title=title WHERE false'
+expect_denied "$runtime" notes_runtime notes_service -c 'DELETE FROM public.note_revisions WHERE false'
+expect_denied "$runtime" notes_runtime notes_service -c 'SELECT public.note_restore_revision(NULL,1,2,NULL,gen_random_uuid())'

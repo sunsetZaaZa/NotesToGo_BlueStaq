@@ -109,6 +109,7 @@ jobs:
           cargo test --locked --test authorization -- --ignored
           cargo test --locked --test identity collection_hierarchy_sharing_and_atomic_lifecycle -- --ignored
           cargo test --locked --test identity note_formats_crud_permissions_and_atomic_snapshots -- --ignored
+          cargo test --locked --test identity revision_history_restore_and_shared_writer_race -- --ignored
       - name: Remove disposable test database
         if: always()
         run: docker rm -f notes-upgrade-db || true

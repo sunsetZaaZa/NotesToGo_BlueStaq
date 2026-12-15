@@ -231,6 +231,7 @@ async fn all_application_routes_require_an_authenticated_actor() {
         ("GET","/api/v1/notes".into()),("POST","/api/v1/notes".into()),
         ("GET",format!("/api/v1/notes/{id}")),("PATCH",format!("/api/v1/notes/{id}")),("DELETE",format!("/api/v1/notes/{id}")),
         ("POST",format!("/api/v1/notes/{id}/move")),("POST",format!("/api/v1/notes/{id}/restore")),
+        ("GET",format!("/api/v1/notes/{id}/revisions")),("GET",format!("/api/v1/notes/{id}/revisions/compare")),("GET",format!("/api/v1/notes/{id}/revisions/1")),("POST",format!("/api/v1/notes/{id}/revisions/1/restore")),
         ("GET","/api/v1/collections".into()),("POST","/api/v1/collections".into()),
         ("GET",format!("/api/v1/collections/{id}")),("PATCH",format!("/api/v1/collections/{id}")),("DELETE",format!("/api/v1/collections/{id}")),
         ("GET",format!("/api/v1/collections/{id}/children")),("GET",format!("/api/v1/collections/{id}/notes")),
@@ -437,5 +438,79 @@ async fn note_formats_crud_permissions_and_atomic_snapshots() {
     let revisions:Vec<i64>=sqlx::query_scalar("SELECT version FROM public.note_revisions WHERE note_id=$1 ORDER BY version").bind(target).fetch_all(&mut admin).await.unwrap();assert_eq!(revisions,vec![1,2,3,4,5,6,7]);
     let original:Value=sqlx::query_scalar("SELECT content FROM public.note_revisions WHERE note_id=$1 AND version=1").bind(target).fetch_one(&mut admin).await.unwrap();assert_eq!(original,plain);
     let search:String=sqlx::query_scalar("SELECT search_text FROM public.notes WHERE resource_id=$1").bind(target).fetch_one(&mut admin).await.unwrap();assert!(search.contains("Planning")&&search.contains("task"));
+    task.abort();pool.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable migrated PostgreSQL; synthetic OIDC, not real Rauthy"]
+async fn revision_history_restore_and_shared_writer_race() {
+    use notes_service::database::{runtime_pool,schema_ready};
+    use sqlx::{Connection,PgConnection};
+    use uuid::Uuid;
+    assert_eq!(std::env::var("NOTES_TEST_FRESH_DATABASE").as_deref(),Ok("1"));
+    let pool=runtime_pool().unwrap().unwrap();assert!(schema_ready(&pool).await);
+    let (mock,provider,task)=mock().await;let app=router_with_services(Some(pool.clone()),Some(provider));
+    let token=|sub:&str|{let mut c=claims(&mock.issuer);c["sub"]=json!(sub);signed(&c,"one","at+jwt",TEST_PRIVATE_1)};
+    let a=token("revision-alice");let b=token("revision-bob");let c=token("revision-charlie");let d=token("revision-david");
+    let id=|v:&Value|Uuid::parse_str(v["id"].as_str().unwrap()).unwrap();
+    let mut users=Vec::new();for t in [&a,&b,&c,&d] {users.push(id(&api(&app,"GET","/api/v1/users/me",t,None,StatusCode::OK).await));}
+    let [alice,bob,charlie,david]:[Uuid;4]=users.try_into().unwrap();
+    let collection=id(&api(&app,"POST","/api/v1/collections",&a,Some(json!({"name":"Revision folder"})),StatusCode::CREATED).await);
+    let original=json!({"text":"# Original\n\n- task"});
+    let note=id(&api(&app,"POST","/api/v1/notes",&a,Some(json!({"title":"Original","contentFormat":"markdown","contentSchemaVersion":1,"content":original,"collectionId":collection})),StatusCode::CREATED).await);
+    let path=format!("/api/v1/notes/{note}");let hist=format!("{path}/revisions");let restore=format!("{hist}/1/restore");
+    api(&app,"PATCH",&path,&a,Some(json!({"expectedVersion":1,"title":"Second","contentFormat":"plain_text","contentSchemaVersion":1,"content":{"text":"replacement"}})),StatusCode::OK).await;
+    let mut admin=PgConnection::connect(&std::env::var("NOTES_MIGRATION_DATABASE_URL").unwrap()).await.unwrap();
+    let mut tx=admin.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(0x4e4f_5445_535f_4150_i64).execute(&mut *tx).await.unwrap();
+    let share:Uuid=sqlx::query_scalar("INSERT INTO public.shares(resource_id,owner_id,resource_kind,grantor_id) VALUES($1,$2,'note',$2) RETURNING id").bind(note).bind(alice).fetch_one(&mut *tx).await.unwrap();
+    for (recipient,perm) in [(bob,3),(charlie,5),(david,7)] {
+        sqlx::query("INSERT INTO public.share_recipients(share_id,grantor_id,owner_id,resource_kind,recipient_id,permissions) VALUES($1,$2,$2,'note',$3,$4)").bind(share).bind(alice).bind(recipient).bind(perm).execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    let compare=format!("{hist}/compare?fromVersion=1&toVersion=2");
+    for uri in [&hist,&format!("{hist}/1"),&compare] {api(&app,"GET",uri,&b,None,StatusCode::FORBIDDEN).await;}
+    api(&app,"POST",&restore,&b,Some(json!({"expectedVersion":2})),StatusCode::FORBIDDEN).await;
+    api(&app,"POST",&restore,&c,Some(json!({"expectedVersion":2})),StatusCode::FORBIDDEN).await;
+    let page=api(&app,"GET",&format!("{hist}?limit=1"),&c,None,StatusCode::OK).await;
+    assert_eq!(page["currentVersion"],2);assert_eq!(page["nextAfter"],1);assert!(page["items"][0].get("content").is_none());
+    let next=api(&app,"GET",&format!("{hist}?after=1&limit=1"),&c,None,StatusCode::OK).await;
+    assert_eq!(next["items"][0]["version"],2);assert!(next["nextAfter"].is_null());
+    let diff=api(&app,"GET",&compare,&c,None,StatusCode::OK).await;
+    assert_eq!(diff["from"]["content"],original);assert_eq!(diff["changedFields"],json!(["title","contentFormat","content"]));
+    assert_eq!(diff["from"]["authorId"],json!(alice));assert!(diff["from"].get("parentId").is_none());
+    api(&app,"GET",&format!("{hist}/999"),&c,None,StatusCode::NOT_FOUND).await;
+    api(&app,"GET",&format!("{hist}/compare?fromVersion=1&toVersion=999"),&c,None,StatusCode::NOT_FOUND).await;
+    api(&app,"GET",&format!("{hist}/0"),&c,None,StatusCode::BAD_REQUEST).await;
+    api(&app,"GET",&format!("{hist}?after=0"),&c,None,StatusCode::BAD_REQUEST).await;
+    api(&app,"POST",&format!("{hist}/2/restore"),&a,Some(json!({"expectedVersion":2})),StatusCode::BAD_REQUEST).await;
+    let stale=api(&app,"POST",&restore,&d,Some(json!({"expectedVersion":1})),StatusCode::CONFLICT).await;
+    assert_eq!(stale["error"]["expectedVersion"],1);assert_eq!(stale["error"]["currentVersion"],2);
+    // Two different authenticated users update the same version; one commits.
+    let req=|token:&str,title:&str|Request::builder().method("PATCH").uri(path.as_str()).header("authorization",format!("Bearer {token}")).header("content-type","application/json").body(Body::from(json!({"expectedVersion":2,"title":title}).to_string())).unwrap();
+    let (x,y)=tokio::join!(app.clone().oneshot(req(&a,"Alice edit")),app.clone().oneshot(req(&d,"David edit")));
+    let mut responses=[x.unwrap(),y.unwrap()];responses.sort_by_key(|r|r.status().as_u16());
+    assert_eq!(responses[0].status(),StatusCode::OK);assert_eq!(responses[1].status(),StatusCode::CONFLICT);
+    let [_,conflicting]=responses;
+    let conflict:Value=serde_json::from_slice(&to_bytes(conflicting.into_body(),65536).await.unwrap()).unwrap();
+    assert_eq!(conflict["error"]["currentVersion"],3);assert_eq!(conflict["error"]["expectedVersion"],2);
+    let restored=api(&app,"POST",&restore,&d,Some(json!({"expectedVersion":3})),StatusCode::OK).await;
+    assert_eq!(restored["version"],4);assert_eq!(restored["title"],"Original");assert_eq!(restored["content"],original);assert_eq!(restored["contentFormat"],"markdown");
+    let r4=api(&app,"GET",&format!("{hist}/4"),&a,None,StatusCode::OK).await;
+    assert_eq!(r4["restoredFromVersion"],1);assert_eq!(r4["authorId"],json!(david));
+    let owner_view=api(&app,"GET",&path,&a,None,StatusCode::OK).await;assert_eq!(owner_view["parentId"],json!(collection));
+    // Revocation is committed before subsequent attempts; no version or history leaks.
+    let mut tx=admin.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(0x4e4f_5445_535f_4150_i64).execute(&mut *tx).await.unwrap();
+    sqlx::query("UPDATE public.share_recipients SET revoked_at=now() WHERE share_id=$1 AND recipient_id=$2").bind(share).bind(david).execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let denied=api(&app,"PATCH",&path,&d,Some(json!({"expectedVersion":2,"title":"Revoked"})),StatusCode::NOT_FOUND).await;
+    assert!(denied["error"].get("currentVersion").is_none());
+    api(&app,"GET",&compare,&d,None,StatusCode::NOT_FOUND).await;
+    api(&app,"POST",&restore,&d,Some(json!({"expectedVersion":4})),StatusCode::NOT_FOUND).await;
+    let restored=api(&app,"POST",&restore,&a,Some(json!({"expectedVersion":4})),StatusCode::OK).await;assert_eq!(restored["version"],5);
+    api(&app,"GET",&path,&d,None,StatusCode::NOT_FOUND).await;
+    let revisions:Vec<i64>=sqlx::query_scalar("SELECT version FROM public.note_revisions WHERE note_id=$1 ORDER BY version").bind(note).fetch_all(&mut admin).await.unwrap();assert_eq!(revisions,vec![1,2,3,4,5]);
+    let search:String=sqlx::query_scalar("SELECT search_text FROM public.notes WHERE resource_id=$1").bind(note).fetch_one(&mut admin).await.unwrap();assert!(search.contains("Original")&&search.contains("task"));
     task.abort();pool.close().await;
 }

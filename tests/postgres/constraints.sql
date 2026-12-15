@@ -44,6 +44,9 @@ SELECT pg_temp.expect_error($q$INSERT INTO notes(resource_id,title,content_forma
 SELECT pg_temp.expect_error($q$UPDATE resources SET parent_collection_id='20000000-0000-0000-0000-000000000002' WHERE kind='note'$q$,'23503');
 SELECT pg_temp.expect_error($q$UPDATE resources SET parent_collection_id='20000000-0000-0000-0000-000000000003' WHERE id='20000000-0000-0000-0000-000000000001'$q$,'23503');
 SELECT pg_temp.expect_error($q$UPDATE resources SET owner_id='00000000-0000-0000-0000-000000000002' WHERE kind='note'$q$,'23514');
+SELECT pg_temp.expect_error($q$UPDATE notes SET title='without snapshot'$q$,'23514');
+SELECT pg_temp.expect_error($q$UPDATE resources SET version=version+1 WHERE kind='note'$q$,'23514');
+SELECT pg_temp.expect_error($q$INSERT INTO note_revisions(note_id,version,title,content_format,content,content_schema_version,author_id) SELECT note_id,3,title,content_format,content,content_schema_version,author_id FROM note_revisions WHERE version=1$q$,'23514');
 SELECT pg_temp.expect_error($q$UPDATE notes SET content='{}'$q$,'23514');
 SELECT pg_temp.expect_error($q$UPDATE notes SET content_format='rich_text',content='{"type":"doc"}'$q$,'23514');
 SELECT pg_temp.expect_error($q$UPDATE share_recipients SET permissions=17 WHERE resource_kind='note'$q$,'23514');
