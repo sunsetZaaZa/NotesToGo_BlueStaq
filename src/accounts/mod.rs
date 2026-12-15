@@ -117,6 +117,7 @@ mod collections;
 mod note_content;
 mod notes;
 mod revisions;
+mod shares;
 fn ok(value:Value) -> Result<(Status,Value)> { Ok((Status::OK,value)) }
 fn created(value:Value) -> Result<(Status,Value)> { Ok((Status::CREATED,value)) }
 fn empty() -> Result<(Status,Value)> { Ok((Status::NO_CONTENT,Value::Null)) }
@@ -139,6 +140,15 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/v1/collections/{id}/archive",post(collections::archive))
         .route("/api/v1/collections/{id}/unarchive",post(collections::unarchive))
         .route("/api/v1/collections/{id}/restore",post(collections::restore))
+        .route("/api/v1/notes/{id}/shares",get(shares::list_note).post(shares::create_note))
+        .route("/api/v1/collections/{id}/shares",get(shares::list_collection).post(shares::create_collection))
+        .route("/api/v1/shares/{id}",get(shares::get_share).patch(shares::replace).delete(shares::revoke))
+        .route("/api/v1/shares/{id}/recipients",get(shares::recipients).post(shares::add))
+        .route("/api/v1/shares/{id}/recipients/{userId}",patch(shares::edit).delete(shares::remove))
+        .route("/api/v1/shares/{id}/grants/{grantId}/leave",delete(shares::leave))
+        .route("/api/v1/shares/{id}/history",get(shares::history))
+        .route("/api/v1/shared-with-me",get(shares::incoming))
+        .route("/api/v1/shared-by-me",get(shares::outgoing))
         .route("/api/v1/users/me",get(profiles::me).patch(profiles::update))
         .route("/api/v1/users/directory",get(profiles::directory))
         .route("/api/v1/teams",get(teams::list).post(teams::create))
