@@ -228,6 +228,10 @@ async fn all_application_routes_require_an_authenticated_actor() {
     let app=router_with_services(None,None);
     let id="00000000-0000-0000-0000-000000000001";
     for (method,path) in [
+        ("GET","/api/v1/collections".into()),("POST","/api/v1/collections".into()),
+        ("GET",format!("/api/v1/collections/{id}")),("PATCH",format!("/api/v1/collections/{id}")),("DELETE",format!("/api/v1/collections/{id}")),
+        ("GET",format!("/api/v1/collections/{id}/children")),("GET",format!("/api/v1/collections/{id}/notes")),
+        ("POST",format!("/api/v1/collections/{id}/move")),("POST",format!("/api/v1/collections/{id}/archive")),("POST",format!("/api/v1/collections/{id}/unarchive")),("POST",format!("/api/v1/collections/{id}/restore")),
         ("GET","/api/v1/users/me".into()),("PATCH","/api/v1/users/me".into()),
         ("GET","/api/v1/users/directory".into()),("GET","/api/v1/teams".into()),("POST","/api/v1/teams".into()),
         ("GET",format!("/api/v1/teams/{id}")),("PATCH",format!("/api/v1/teams/{id}")),("DELETE",format!("/api/v1/teams/{id}")),
@@ -238,4 +242,93 @@ async fn all_application_routes_require_an_authenticated_actor() {
         let response=app.clone().oneshot(Request::builder().method(method).uri(path.as_str()).header("x-forwarded-user","forged").body(Body::empty()).unwrap()).await.unwrap();
         assert_eq!(response.status(),StatusCode::UNAUTHORIZED,"{method} {path}");
     }
+}
+
+#[tokio::test]
+#[ignore = "requires disposable migrated PostgreSQL; synthetic OIDC, not real Rauthy"]
+async fn collection_hierarchy_sharing_and_atomic_lifecycle() {
+    use notes_service::database::{runtime_pool,schema_ready};
+    use sqlx::{Connection,PgConnection};
+    use uuid::Uuid;
+    assert_eq!(std::env::var("NOTES_TEST_FRESH_DATABASE").as_deref(),Ok("1"));
+    let pool=runtime_pool().unwrap().unwrap(); assert!(schema_ready(&pool).await);
+    let (mock,provider,task)=mock().await; let app=router_with_services(Some(pool.clone()),Some(provider));
+    let token=|sub:&str| { let mut c=claims(&mock.issuer);c["sub"]=json!(sub);signed(&c,"one","at+jwt",TEST_PRIVATE_1) };
+    let a=token("collection-alice");let b=token("collection-bob");let c=token("collection-charlie");let d=token("collection-david");
+    let mut users=Vec::new();
+    for t in [&a,&b,&c,&d] {let v=api(&app,"GET","/api/v1/users/me",t,None,StatusCode::OK).await;users.push(Uuid::parse_str(v["id"].as_str().unwrap()).unwrap());}
+    let [alice,bob,charlie,david]:[Uuid;4]=users.try_into().unwrap();
+    let base="/api/v1/collections";
+    let root=api(&app,"POST",base,&a,Some(json!({"name":"Shared"})),StatusCode::CREATED).await;
+    let other=api(&app,"POST",base,&a,Some(json!({"name":"Other"})),StatusCode::CREATED).await;
+    let private=api(&app,"POST",base,&a,Some(json!({"name":"Private"})),StatusCode::CREATED).await;
+    let nested=api(&app,"POST",base,&a,Some(json!({"name":"Nested","parentId":root["id"]})),StatusCode::CREATED).await;
+    let old=api(&app,"POST",base,&a,Some(json!({"name":"Previously trashed","parentId":nested["id"]})),StatusCode::CREATED).await;
+    let hidden=api(&app,"POST",base,&a,Some(json!({"name":"Direct share","parentId":private["id"]})),StatusCode::CREATED).await;
+    let id=|v:&Value|Uuid::parse_str(v["id"].as_str().unwrap()).unwrap();
+    let rid=id(&root);let oid=id(&other);let nid=id(&nested);let hid=id(&hidden);let note=Uuid::new_v4();
+    let p=format!("{base}/{nid}");let mp=format!("{p}/move");let rp=format!("{base}/{rid}");
+    api(&app,"GET",&p,&b,None,StatusCode::NOT_FOUND).await;
+    api(&app,"PATCH",&p,&a,Some(json!({"expectedVersion":1,"name":"Renamed"})),StatusCode::OK).await;
+    api(&app,"PATCH",&p,&a,Some(json!({"expectedVersion":1,"name":"Stale"})),StatusCode::CONFLICT).await;
+    api(&app,"POST",&format!("{rp}/move"),&a,Some(json!({"expectedVersion":1,"parentId":nid})),StatusCode::UNPROCESSABLE_ENTITY).await;
+    api(&app,"POST",&mp,&a,Some(json!({"expectedVersion":2})),StatusCode::BAD_REQUEST).await;
+    let foreign=api(&app,"POST",base,&b,Some(json!({"name":"Bob root"})),StatusCode::CREATED).await;
+    api(&app,"POST",&mp,&a,Some(json!({"expectedVersion":2,"parentId":foreign["id"]})),StatusCode::NOT_FOUND).await;
+    // Seed shares as migrator until NOTE-09 supplies their public mutation routes.
+    let mut admin=PgConnection::connect(&std::env::var("NOTES_MIGRATION_DATABASE_URL").unwrap()).await.unwrap();
+    let mut tx=admin.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(0x4e4f_5445_535f_4150_i64).execute(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO public.resources(id,kind,owner_id,created_by,parent_collection_id) VALUES($1,'note',$2,$2,$3)").bind(note).bind(alice).bind(nid).execute(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO public.notes(resource_id,title,content_format,content) VALUES($1,'Fixture','plain_text','{\"text\":\"not in summaries\"}')").bind(note).execute(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO public.note_revisions(note_id,version,title,content_format,content,content_schema_version,author_id) SELECT resource_id,1,title,content_format,content,1,$2 FROM public.notes WHERE resource_id=$1").bind(note).bind(alice).execute(&mut *tx).await.unwrap();
+    let root_grant=Uuid::new_v4();let delegated=Uuid::new_v4();
+    for (scope,grantor,recipient,perm,edge,source) in [(rid,alice,bob,1023,root_grant,None),(nid,bob,charlie,1,delegated,Some(root_grant)),(oid,alice,bob,1023,Uuid::new_v4(),None),(oid,alice,david,1,Uuid::new_v4(),None),(hid,alice,charlie,1,Uuid::new_v4(),None),(id(&foreign),bob,alice,1023,Uuid::new_v4(),None)] {
+        let owner=if scope==id(&foreign){bob}else{alice};
+        let share:Uuid=sqlx::query_scalar("INSERT INTO public.shares(resource_id,owner_id,resource_kind,grantor_id) VALUES($1,$2,'collection',$3) RETURNING id").bind(scope).bind(owner).bind(grantor).fetch_one(&mut *tx).await.unwrap();
+        sqlx::query("INSERT INTO public.share_recipients(id,share_id,grantor_id,owner_id,resource_kind,recipient_id,permissions,source_grant_id) VALUES($1,$2,$3,$4,'collection',$5,$6,$7)").bind(edge).bind(share).bind(grantor).bind(owner).bind(recipient).bind(perm).bind(source).execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    api(&app,"POST",&mp,&a,Some(json!({"expectedVersion":2,"parentId":foreign["id"],"confirmExposure":true})),StatusCode::UNPROCESSABLE_ENTITY).await;
+    let redacted=api(&app,"GET",&format!("{base}/{hid}"),&c,None,StatusCode::OK).await;assert!(redacted["parentId"].is_null());
+    let list=api(&app,"GET",base,&c,None,StatusCode::OK).await;assert!(list["items"].as_array().unwrap().iter().any(|x|x["id"]==hidden["id"]));
+    let notes=api(&app,"GET",&format!("{p}/notes"),&c,None,StatusCode::OK).await;
+    assert_eq!(notes["items"][0]["title"],"Fixture");assert!(notes["items"][0].get("content").is_none());
+    api(&app,"POST",base,&c,Some(json!({"name":"Denied","parentId":nid,"acceptInheritedAccess":true})),StatusCode::FORBIDDEN).await;
+    api(&app,"POST",base,&b,Some(json!({"name":"Created by Bob","parentId":rid})),StatusCode::PRECONDITION_FAILED).await;
+    let made=api(&app,"POST",base,&b,Some(json!({"name":"Created by Bob","parentId":rid,"acceptInheritedAccess":true})),StatusCode::CREATED).await;
+    assert_eq!(made["ownerId"],json!(alice));assert_eq!(made["createdBy"],json!(bob));
+    api(&app,"POST",&mp,&b,Some(json!({"expectedVersion":2,"parentId":oid,"confirmExposure":true})),StatusCode::FORBIDDEN).await;
+    api(&app,"POST",&mp,&a,Some(json!({"expectedVersion":2,"parentId":oid})),StatusCode::PRECONDITION_FAILED).await;
+    api(&app,"POST",&mp,&a,Some(json!({"expectedVersion":2,"parentId":oid,"confirmExposure":true})),StatusCode::OK).await;
+    api(&app,"GET",&p,&c,None,StatusCode::NOT_FOUND).await;
+    api(&app,"GET",&p,&d,None,StatusCode::OK).await;
+    api(&app,"POST",&mp,&a,Some(json!({"expectedVersion":3,"parentId":rid,"confirmExposure":true})),StatusCode::OK).await;
+    api(&app,"GET",&p,&c,None,StatusCode::NOT_FOUND).await;
+    let revoked:bool=sqlx::query_scalar("SELECT revoked_at IS NOT NULL FROM public.share_recipients WHERE id=$1").bind(delegated).fetch_one(&mut admin).await.unwrap();assert!(revoked);
+    api(&app,"POST",&format!("{p}/archive"),&b,Some(json!({"expectedVersion":4})),StatusCode::OK).await;
+    assert_eq!(api(&app,"GET",&format!("{p}/notes"),&b,None,StatusCode::OK).await["items"],json!([]));
+    assert_eq!(api(&app,"GET",&format!("{p}/notes?archived=true"),&b,None,StatusCode::OK).await["items"][0]["effectivelyArchived"],true);
+    api(&app,"POST",&format!("{p}/unarchive"),&a,Some(json!({"expectedVersion":5})),StatusCode::OK).await;
+    let old_path=format!("{base}/{}",id(&old));
+    api(&app,"DELETE",&format!("{old_path}?expectedVersion=1"),&a,None,StatusCode::NO_CONTENT).await;
+    api(&app,"DELETE",&format!("{p}?expectedVersion=6"),&b,None,StatusCode::NO_CONTENT).await;
+    api(&app,"GET",&p,&a,None,StatusCode::NOT_FOUND).await;
+    api(&app,"POST",&format!("{p}/restore"),&b,Some(json!({"expectedVersion":7,"confirmExposure":true})),StatusCode::NOT_FOUND).await;
+    api(&app,"POST",&format!("{p}/restore"),&a,Some(json!({"expectedVersion":7})),StatusCode::PRECONDITION_FAILED).await;
+    api(&app,"POST",&format!("{p}/restore"),&a,Some(json!({"expectedVersion":7,"confirmExposure":true})),StatusCode::OK).await;
+    api(&app,"GET",&old_path,&a,None,StatusCode::NOT_FOUND).await;
+    api(&app,"GET",&p,&c,None,StatusCode::NOT_FOUND).await;
+    let versions:Vec<i64>=sqlx::query_scalar("SELECT version FROM public.note_revisions WHERE note_id=$1 ORDER BY version").bind(note).fetch_all(&mut admin).await.unwrap();assert_eq!(versions,vec![1,2,3]);
+    // Serial lock prevents a concurrent pair of moves forming a cycle.
+    let one=api(&app,"POST",base,&a,Some(json!({"name":"one"})),StatusCode::CREATED).await;
+    let two=api(&app,"POST",base,&a,Some(json!({"name":"two"})),StatusCode::CREATED).await;
+    let req=|from:Uuid,to:Uuid| Request::builder().method("POST").uri(format!("{base}/{from}/move")).header("authorization",format!("Bearer {a}")).header("content-type","application/json").body(Body::from(json!({"expectedVersion":1,"parentId":to}).to_string())).unwrap();
+    let (x,y)=tokio::join!(app.clone().oneshot(req(id(&one),id(&two))),app.clone().oneshot(req(id(&two),id(&one))));
+    let statuses=[x.unwrap().status(),y.unwrap().status()];assert!(statuses.contains(&StatusCode::OK));assert!(statuses.contains(&StatusCode::UNPROCESSABLE_ENTITY));
+    // Exact collection depth bound, including descendants of a moved subtree.
+    let mut parent=None;
+    for level in 1..=32 {let v=api(&app,"POST",base,&a,Some(json!({"name":format!("depth-{level}"),"parentId":parent})),StatusCode::CREATED).await;parent=Some(id(&v));}
+    api(&app,"POST",base,&a,Some(json!({"name":"Too deep","parentId":parent})),StatusCode::UNPROCESSABLE_ENTITY).await;
+    task.abort(); pool.close().await;
 }
