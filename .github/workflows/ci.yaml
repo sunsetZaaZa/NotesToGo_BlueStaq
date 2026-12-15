@@ -50,8 +50,7 @@ jobs:
           docker compose config --quiet
           docker compose up --build -d --wait --wait-timeout 180
           curl --fail --silent http://127.0.0.1:8080/health/live
-          test "$(curl --silent --output /tmp/notes-ready.json --write-out '%{http_code}' http://127.0.0.1:8080/health/ready)" = 503
-          python -c 'import json; assert json.load(open("/tmp/notes-ready.json"))["error"]["code"] == "NOT_READY"'
+          python scripts/check-identity-deployment.py
           test -z "$(docker compose port postgres 5432 2>/dev/null || true)"
           docker compose run --rm --no-deps migrate
           docker compose run --rm --no-deps --entrypoint bash db-bootstrap /tests/check.sh
@@ -61,10 +60,17 @@ jobs:
           docker compose start postgres
           for i in $(seq 1 40); do
             curl --max-time 6 --silent http://127.0.0.1:8080/health/ready >/tmp/notes-ready.json || true
-            if python -c 'import json; assert json.load(open("/tmp/notes-ready.json"))["error"]["code"] == "NOT_READY"' 2>/dev/null; then exit 0; fi
+            if python -c 'import json; assert json.load(open("/tmp/notes-ready.json"))["status"] == "ready"' 2>/dev/null; then break; fi
             sleep 1
           done
-          exit 1
+          python scripts/check-identity-deployment.py
+          docker compose stop rauthy
+          # Cached keys must expire before readiness fails. No stale fallback.
+          sleep 61
+          test "$(curl --max-time 12 --silent --output /tmp/notes-ready.json --write-out '%{http_code}' http://127.0.0.1:8080/health/ready)" = 503
+          python -c 'import json; assert json.load(open("/tmp/notes-ready.json"))["error"]["code"] == "IDENTITY_NOT_READY"'
+          docker compose start rauthy
+          python scripts/check-identity-deployment.py
       - name: Clean isolated CI project
         if: always()
         run: docker compose down --volumes --remove-orphans
