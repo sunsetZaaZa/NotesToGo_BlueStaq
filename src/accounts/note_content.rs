@@ -9,6 +9,44 @@ const MAX_SEARCH: usize = 128 * 1024;
 const INVALID: Fault = Fault(super::Status::UNPROCESSABLE_ENTITY, "INVALID_NOTE_CONTENT", "Invalid or unsupported note content or schema.");
 const TOO_LARGE: Fault = Fault(super::Status::PAYLOAD_TOO_LARGE, "NOTE_TOO_LARGE", "Note content exceeds the size limit.");
 
+// JSON objects are decoded once, rejecting duplicate keys even inside rich
+// documents. The same checked Value is passed to PostgreSQL, never reparsed
+// from an ambiguous input string.
+struct StrictValue(Value);
+impl<'de> serde::Deserialize<'de> for StrictValue {
+    fn deserialize<D:serde::Deserializer<'de>>(d:D)->std::result::Result<Self,D::Error> {
+        use serde::de::{Error,MapAccess,SeqAccess,Visitor};
+        struct StrictVisitor;
+        impl<'de> Visitor<'de> for StrictVisitor {
+            type Value=StrictValue;
+            fn expecting(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result {f.write_str("JSON without duplicate object keys")}
+            fn visit_bool<E:Error>(self,v:bool)->std::result::Result<Self::Value,E>{Ok(StrictValue(Value::Bool(v)))}
+            fn visit_i64<E:Error>(self,v:i64)->std::result::Result<Self::Value,E>{Ok(StrictValue(Value::from(v)))}
+            fn visit_u64<E:Error>(self,v:u64)->std::result::Result<Self::Value,E>{Ok(StrictValue(Value::from(v)))}
+            fn visit_f64<E:Error>(self,v:f64)->std::result::Result<Self::Value,E>{serde_json::Number::from_f64(v).map(|n|StrictValue(Value::Number(n))).ok_or_else(||E::custom("invalid number"))}
+            fn visit_str<E:Error>(self,v:&str)->std::result::Result<Self::Value,E>{Ok(StrictValue(Value::String(v.to_owned())))}
+            fn visit_string<E:Error>(self,v:String)->std::result::Result<Self::Value,E>{Ok(StrictValue(Value::String(v)))}
+            fn visit_unit<E:Error>(self)->std::result::Result<Self::Value,E>{Ok(StrictValue(Value::Null))}
+            fn visit_none<E:Error>(self)->std::result::Result<Self::Value,E>{Ok(StrictValue(Value::Null))}
+            fn visit_seq<A:SeqAccess<'de>>(self,mut a:A)->std::result::Result<Self::Value,A::Error>{
+                let mut values=Vec::new();while let Some(StrictValue(v))=a.next_element()? {values.push(v);}Ok(StrictValue(Value::Array(values)))
+            }
+            fn visit_map<A:MapAccess<'de>>(self,mut a:A)->std::result::Result<Self::Value,A::Error>{
+                let mut values=Map::new();while let Some((key,StrictValue(v)))=a.next_entry::<String,StrictValue>()? {
+                    if values.insert(key,v).is_some() {return Err(A::Error::custom("duplicate object key"));}
+                }Ok(StrictValue(Value::Object(values)))
+            }
+        }
+        d.deserialize_any(StrictVisitor)
+    }
+}
+pub(super) fn strict_value<'de,D:serde::Deserializer<'de>>(d:D)->std::result::Result<Value,D::Error> {
+    <StrictValue as serde::Deserialize>::deserialize(d).map(|v|v.0)
+}
+pub(super) fn strict_present<'de,D:serde::Deserializer<'de>>(d:D)->std::result::Result<Option<Value>,D::Error> {
+    strict_value(d).map(Some)
+}
+
 fn object(v: &Value) -> Result<&Map<String, Value>> { v.as_object().ok_or(INVALID) }
 fn keys(o: &Map<String, Value>, allowed: &[&str]) -> Result<()> {
     if o.keys().all(|k| allowed.contains(&k.as_str())) { Ok(()) } else { Err(INVALID) }
@@ -163,6 +201,10 @@ pub(super) fn validate(format:&str, schema:i32, content:&Value)->Result<String> 
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test] fn duplicate_keys_rejected() {
+        assert!(serde_json::from_str::<StrictValue>(r#"{"content":{"type":"doc","type":"paragraph"}}"#).is_err());
+        assert!(serde_json::from_str::<StrictValue>(r#"{"attrs":{"level":1},"content":[null,true,"text"]}"#).is_ok());
+    }
     #[test] fn text_and_markdown_preserve_source() {
         let v=json!({"text":"  世界\n\n**bold** `code`\n- [x] task\n"});
         assert_eq!(validate("plain_text",1,&v).unwrap(),v["text"].as_str().unwrap());

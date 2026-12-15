@@ -11,7 +11,7 @@ async fn get_one(s:&mut Session<'_>,target:Uuid)->Result<Value> {
 }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Create {title:String,content_format:String,content_schema_version:i32,content:Value,collection_id:Option<Uuid>,#[serde(default)] accept_inherited_access:bool}
+struct Create {title:String,content_format:String,content_schema_version:i32,#[serde(deserialize_with="super::note_content::strict_value")] content:Value,collection_id:Option<Uuid>,#[serde(default)] accept_inherited_access:bool}
 fn present<'de,D,T>(d:D)->std::result::Result<Option<T>,D::Error> where D:serde::Deserializer<'de>,T:Deserialize<'de> {T::deserialize(d).map(Some)}
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
@@ -20,7 +20,7 @@ struct Update {
     #[serde(default,deserialize_with="present")] title:Option<String>,
     #[serde(default,deserialize_with="present")] content_format:Option<String>,
     #[serde(default,deserialize_with="present")] content_schema_version:Option<i32>,
-    #[serde(default,deserialize_with="present")] content:Option<Value>,
+    #[serde(default,deserialize_with="super::note_content::strict_present")] content:Option<Value>,
 }
 fn nullable<'de,D:serde::Deserializer<'de>>(d:D)->std::result::Result<Option<Uuid>,D::Error> {Option::<Uuid>::deserialize(d)}
 #[derive(Deserialize)]
