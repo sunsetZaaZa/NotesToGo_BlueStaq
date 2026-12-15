@@ -1,5 +1,11 @@
 # Changelog
 
+## NOTE-15 candidate (unqualified)
+
+- Add standalone production Compose, Caddy HTTPS, strict production configuration and TLS-authenticated SMTP.
+- Extend cold backup to production TLS state and credentials, add production preflight/HTTPS smoke and multi-architecture image build workflow.
+- Document platform and cloud deployment, recovery and mandatory release gates. No release tag, binary, image or runtime qualification.
+
 ## NOTE-14 candidate (unqualified)
 
 - Correct stale protected-route smoke test and storage readiness/error contract.

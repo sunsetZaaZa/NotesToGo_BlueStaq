@@ -67,3 +67,17 @@ Use a clean committed checkout, a dedicated local Docker context and explicit pr
 Before upgrading, record Git commit, reviewed lockfile, image IDs, runtime configuration, and a validated cold backup. Restore it to isolated volumes and prove login/content/revision/grant/file integrity; test migration upgrade on that isolated copy first. Never edit applied migrations; apply only new migrations with the migration role. Run the real migration integrity, constraints, RLS, search and identity tests. The service requires matching migration checksums and the previous binary is not guaranteed compatible with newer schema.
 
 To roll back, stop the failing upgraded deployment and preserve its data separately for diagnosis. Restore the pre-upgrade cold backup into a fresh isolated project using the original committed source, images, secrets and volume set. Verify it before switching traffic; writes since backup will not be present. Do not point the old binary at the upgraded database or restore only the attachment volume/database independently. No point-in-time recovery, incremental backup, automatic scheduling or in-place destructive rollback is claimed. For production, NOTE-15 must adapt and qualify these procedures against the final HTTPS deployment and its actual configuration.
+
+## Production profile addendum (NOTE-15, unqualified)
+
+The default backup format (1) remains supported for development. The explicit `--production` flag requires a `notes-prod-*` project and selects `compose.production.yaml`, `.env.production` and format 2. It includes the existing six volumes plus `caddy_data` and `caddy_config`, the eight secret files (including SMTP), and the literal production environment. The checksums include all these files and the exact PostgreSQL, Rauthy and Caddy image IDs. Production restore refuses development backups or existing target projects and does not start containers. Use a separate isolated host (retain issuer/domain, prevent real DNS and outbound SMTP/ACME contact during rehearsal). Caddy state contains private certificate keys. Encrypt and authenticate the off-host backup independently.
+
+```sh
+docker compose --env-file .env.production -f compose.production.yaml -p notes-prod-staging stop
+python3 scripts/backup-restore.py backup --production --project notes-prod-staging --directory backups/production-cold-001
+python3 scripts/backup-restore.py verify --directory backups/production-cold-001
+# On isolated host with exact clean checkout and matching images only:
+python3 scripts/backup-restore.py restore --production --project notes-prod-restored --directory /private/production-cold-001 --confirm-isolated
+```
+
+No production live backup/restore has been run. Fixed proxy subnet requires a separate isolated Docker host for restore if the original network exists. Review [PRODUCTION.md](PRODUCTION.md) and rehearse with disposable staging domains before relying on this.

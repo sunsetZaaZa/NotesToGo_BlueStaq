@@ -12,7 +12,7 @@ Add personal project notes here.
 
 ## Project status
 
-**NOTE-14 implementation candidate (qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. Local attachment upload/download, revision references, logical duplication and durable cleanup are now implemented as candidates. OpenAPI, opt-in Swagger UI, generated cURL examples, Postman and Bruno collections now cover 127 operations. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. NOTE-14 adds cold backup/isolated restore tooling, recovery fixtures, privilege audit and security scan preparation, plus readiness and qualification corrections. No live restore or vulnerability scan has passed. This is not a production deployment.
+**NOTE-15 final planned source candidate (release qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. Local attachment upload/download, revision references, logical duplication and durable cleanup are now implemented as candidates. OpenAPI, opt-in Swagger UI, generated cURL examples, Postman and Bruno collections now cover 127 operations. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. NOTE-14 adds cold backup/isolated restore tooling, recovery fixtures, privilege audit and security scan preparation, plus readiness and qualification corrections. No live restore or vulnerability scan has passed. NOTE-15 adds a standalone production Compose profile with Caddy, strict HTTPS OIDC, authenticated SMTP, production backup format and platform/hosting qualification instructions. The profile is untested and is not a qualified production release.
 
 ## Design and roadmap
 
@@ -27,6 +27,9 @@ Add personal project notes here.
 - [NOTE-06 report](docs/implementation/NOTE-06.md)
 - [NOTE-07 report](docs/implementation/NOTE-07.md)
 - [NOTE-08 report](docs/implementation/NOTE-08.md)
+- [NOTE-15 report](docs/implementation/NOTE-15.md)
+- [Production deployment and cloud/physical hosting](docs/PRODUCTION.md)
+- [Release qualification matrix](docs/RELEASE_QUALIFICATION.md)
 - [NOTE-14 report](docs/implementation/NOTE-14.md)
 - [Security qualification](docs/SECURITY_QUALIFICATION.md)
 - [Cold backup and isolated recovery](docs/BACKUP_RESTORE.md)
@@ -80,7 +83,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engi
 Clone the supplied Git bundle, preserving the candidate branch:
 
 ```sh
-git clone -b feature/NOTE-14-security-recovery Notes_Service_NOTE-14.bundle notes-service
+git clone -b feature/NOTE-15-release Notes_Service_NOTE-15.bundle notes-service
 cd notes-service
 ```
 
@@ -136,27 +139,31 @@ docker compose logs api
 
 The generator creates seven random local secrets without printing or overwriting their contents. `db-bootstrap` provisions isolated databases and role-specific URL volumes; `migrate` applies embedded migrations with the migrator credential and exits; the API starts only after that succeeds. Restrict access to the `secrets` directory with OS permissions (on Windows set appropriate ACLs); do not commit it. Compose exposes the API only on host loopback and does not publish PostgreSQL. The API container healthcheck uses liveness. Readiness returns 200 when the database migration ledger and OIDC signing keys are available; `IDENTITY_NOT_READY` indicates missing identity configuration or unavailable keys; `DATABASE_NOT_READY` indicates missing database configuration, failure or ledger mismatch. Rauthy and Mailpit are exposed only on host loopback ports 8081 and 8025. See the identity setup below. The PostgreSQL bootstrap password is only used at initial database initialization; changing the file does not rotate an existing database password.
 
-Stop with `docker compose down` (named DB volume retained). **Do not run `docker compose down -v` unless intentionally destroying development data.** Production TLS remains outstanding; the attachment volume is now persistent. Cloud VM installation uses the same Compose skeleton, but it is not yet a production deployment or Internet-facing service.
+Stop with `docker compose down` (named DB volume retained). **Do not run `docker compose down -v` unless intentionally destroying development data.** The attachment volume is persistent. This development deployment remains loopback-only. The separate production candidate, HTTPS and cloud/physical host instructions are in [PRODUCTION.md](docs/PRODUCTION.md). Production runtime qualification is outstanding.
+
+## Production Compose (unqualified candidate)
+
+Use a separate fresh checkout/project, not an override of `compose.yaml`. Caddy is the only host-port publisher; the API, Rauthy and PostgreSQL remain unpublished. Create `.env.production` from `.env.production.example` with real DNS names and authenticated TLS SMTP, then run `python3 scripts/init-dev-secret.py --production` and `python3 scripts/production-preflight.py --project notes-prod-staging`. The preflight requires a committed Cargo.lock for real deployment. Follow [PRODUCTION.md](docs/PRODUCTION.md) for all commands and security/recovery prerequisites, including AWS EC2, Azure VM, GCE and physical hosts. Test on disposable staging before real use; no production runtime gate has passed.
 
 ## Configuration
 
 | Name | Default | Meaning |
 |---|---|---|
 | `NOTES_DOCS_ENABLED` | false | Explicit true enables `/docs` and `/openapi.json`; trusted development only |
-| `NOTES_ENV` | none | Must be `development` at NOTE-14; otherwise startup fails |
+| `NOTES_ENV` | none | Explicit `development` or `production`; production requires HTTPS identity, database, absolute storage root, and disabled docs |
 | `NOTES_BIND` | `127.0.0.1:8080` | IP socket address, nonzero port; IPv6 uses brackets |
-| `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback development bind; Compose sets this internally |
+| `NOTES_ALLOW_NON_LOOPBACK` | `false` | Must be explicitly `true` for non-loopback private-network bind; Compose sets this internally |
 | `NOTES_HOST_PORT` | `8080` | Compose host port, loopback only |
 | `NOTES_DATABASE_URL` or `NOTES_DATABASE_URL_FILE` | unset | Runtime PostgreSQL URL or file; exactly one, role `notes_runtime` |
 | `NOTES_MIGRATION_DATABASE_URL` or `NOTES_MIGRATION_DATABASE_URL_FILE` | unset | Migration-only URL or file, role `notes_migrator`; do not pass to API |
 | `NOTES_DB_MAX_CONNECTIONS` | `10` | Runtime pool limit 1–50 |
 | `NOTES_OIDC_ISSUER` | unset | Canonical issuer including `/auth/v1/`; HTTPS or loopback development HTTP |
-| `NOTES_OIDC_DEV_TRANSPORT` | unset | Only the bundled private Compose transport is permitted |
+| `NOTES_OIDC_DEV_TRANSPORT` | unset | Only the bundled private development Compose transport is permitted; forbidden in production |
 | `NOTES_OIDC_AUDIENCE` | `notes-cli` | Expected access-token audience |
 | `NOTES_OIDC_CLIENT` | `notes-cli` | Expected authorized party (`azp`) |
 | `NOTES_OIDC_SCOPE` | `openid` | Required scope |
 
-For external PostgreSQL, use TLS with `sslmode=verify-full` and a trusted CA. The Compose URL uses `sslmode=disable` on its isolated development network only. Native setup, secret files and `--migrate` instructions are in [DATABASE.md](docs/DATABASE.md).
+For external PostgreSQL, use TLS with `sslmode=verify-full` and a trusted CA. The Compose URL uses `sslmode=disable` on its isolated single-host private network only. Native setup, secret files and `--migrate` instructions are in [DATABASE.md](docs/DATABASE.md).
 
 ## REST API reference (implemented candidate)
 
@@ -402,13 +409,13 @@ curl.exe -i -H "Authorization: Bearer $ACCESS_TOKEN" http://127.0.0.1:8080/api/v
 Remove-Variable ACCESS_TOKEN
 ```
 
-Postman/Bruno: configure `GET http://127.0.0.1:8080/api/v1/identity`, choose Bearer Token and paste the short-lived token into a local secret variable. No body, path or query parameters. Do not sync or commit tokens. Missing credentials return 401. Tokens are accepted only for the configured audience/client, algorithm, type, scope and valid time interval. Local JWT validation does not instantly observe provider logout or suspension; the token's maximum lifetime is 300 seconds. Use disposable identities in this HTTP-only development setup; production HTTPS is not yet configured.
+Postman/Bruno: configure `GET http://127.0.0.1:8080/api/v1/identity`, choose Bearer Token and paste the short-lived token into a local secret variable. No body, path or query parameters. Do not sync or commit tokens. Missing credentials return 401. Tokens are accepted only for the configured audience/client, algorithm, type, scope and valid time interval. Local JWT validation does not instantly observe provider logout or suspension; the token's maximum lifetime is 300 seconds. Use disposable identities in this HTTP-only development setup; production HTTPS is a separate unqualified candidate profile.
 
 ## Testing and qualification
 
 Bash: `bash scripts/check.sh`; PowerShell: `.\scripts\check.ps1`. These require Cargo.lock and run formatting, Clippy, tests and locked release build. Then `python scripts/smoke-native.py` runs actual HTTP and shutdown tests against the compiled binary. `python scripts/test-readme-guard.py` verifies marker parsing; `python scripts/check-readme-notes.py design-baseline` verifies the preserved user block against the original design baseline. For later updates use the latest committed pre-edit baseline, not necessarily design-baseline. CI defines native and Ubuntu Compose jobs; these are not test results.
 
-If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only without the configured, migrated database. Run `docker compose run --rm --no-deps migrate` and `docker compose run --rm --no-deps --entrypoint bash db-bootstrap /tests/check.sh` against a disposable development stack for migration replay and real PostgreSQL constraint/role tests. See DATABASE.md for the opt-in upgrade and advisory-lock test. If bind fails, check for another process using port 8080 or set `NOTES_BIND` / `NOTES_HOST_PORT` as appropriate. For invalid configuration, set `NOTES_ENV=development`; production is deliberately rejected. See the implementation report for checks actually run and remaining blockers.
+If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only without the configured, migrated database. Run `docker compose run --rm --no-deps migrate` and `docker compose run --rm --no-deps --entrypoint bash db-bootstrap /tests/check.sh` against a disposable development stack for migration replay and real PostgreSQL constraint/role tests. See DATABASE.md for the opt-in upgrade and advisory-lock test. If bind fails, check for another process using port 8080 or set `NOTES_BIND` / `NOTES_HOST_PORT` as appropriate. For invalid configuration, inspect the mode and required environment variables; production rejects missing required services and development-only settings. See the implementation report for checks actually run and remaining blockers.
 
 ## Git history
 
