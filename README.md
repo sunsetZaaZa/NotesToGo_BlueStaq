@@ -28,15 +28,154 @@ Additions, Removals, and Edits to the Project
 
 ---
 
+## Quick start for reviewers
+
+This is a REST backend, not a web note editor. Swagger UI and the supplied API clients allow the service to be evaluated without a separate frontend. The primary deployment target is a single-server Docker Compose stack on Windows, Linux (Ubuntu) or macOS (Intel/Apple Silicon).
+
+**Qualification status:** source candidate, not a verified release. The host-side tests have passed; Docker startup, Rust compilation, live Rauthy registration and authenticated database-backed tests have not yet been executed successfully in the preparation environment. The first startup resolves a missing `Cargo.lock`; review and commit the generated lockfile before release qualification. No SMTP service, mailbox, cloud account, local Rust or local PostgreSQL installation is needed for the development setup.
+
+### Prerequisites
+
+- Git (or GitHub Desktop) and a normal clone of this repository, with `main` checked out.
+- Docker Engine with Compose v2 on Ubuntu, or Docker Desktop running Linux containers on Windows/macOS. Start Docker before running the commands.
+- Python 3.10 or newer (3.12 recommended) and cURL. On Windows use `python` and `curl.exe`; on Ubuntu/macOS use `python3` and `curl`.
+- Internet access on the first run for the pinned base images and Rust dependencies. Ports 8080 and 8081 must be available on loopback; 8765 is used temporarily by the browser login helper.
+
+Open a terminal in the cloned repository root (the directory containing `README.md`, `compose.yaml` and `scripts/`). All commands below assume that working directory.
+
+## Docker Compose (primary deployment target): one command
+
+Ubuntu and macOS:
+
+```sh
+python3 scripts/stand-up.py
+```
+
+Windows PowerShell:
+
+```powershell
+python scripts/stand-up.py
+```
+
+The script uses the `notes-dev` Compose project, resolves a missing `Cargo.lock` in a pinned Rust container, initializes secrets without replacing existing ones, builds the service, initializes both PostgreSQL databases, applies the 28 Notes migrations, starts Rauthy and the API, then probes OIDC discovery, signing keys, liveness, readiness and anonymous access denial. These steps are intended behavior; the live stack remains unqualified. It exits nonzero if a step fails and does not delete data volumes.
+
+| Service | Local URL |
+|---|---|
+| REST API | http://127.0.0.1:8080 |
+| Swagger UI | http://127.0.0.1:8080/docs |
+| OpenAPI specification | http://127.0.0.1:8080/openapi.json |
+| Liveness | http://127.0.0.1:8080/health/live |
+| Readiness | http://127.0.0.1:8080/health/ready |
+| Rauthy | http://localhost:8081 |
+| Rauthy administration | http://localhost:8081/auth/v1/admin |
+
+Swagger UI is enabled by default by the startup script; use `--no-docs` to disable it. If `NOTES_HOST_PORT` is customized, use the printed API URL and set `NOTES_BASE_URL` for the test runner. The identity port remains 8081.
+
+Inspect the deployment or stop it without deleting data (same commands on every platform):
+
+```sh
+docker compose -p notes-dev ps
+docker compose -p notes-dev logs --tail=100 api
+docker compose -p notes-dev stop
+```
+
+Run the startup command again to restart. Inspect Rauthy bootstrap logs privately; they may contain administrator credentials. Keep the generated secrets and volumes together. Do not commit secrets, databases, logs, backups or test output. Do not use `down -v` unless intentionally destroying a disposable stack. For startup errors, see [IDENTITY.md](docs/IDENTITY.md), [DATABASE.md](docs/DATABASE.md) and the qualification notes below.
+
+## Run web API tests
+
+### Anonymous contract tests (no account required)
+
+The test runner sends actual HTTP requests to the running service. `contract` is its default mode: public endpoints must succeed and protected endpoints must deny anonymous access. This mode does **not** test authenticated CRUD success.
+
+Ubuntu/macOS:
+
+```sh
+# Show the authoritative operation IDs and collection names.
+python3 scripts/api-tests.py --list
+# Run one operation.
+python3 scripts/api-tests.py --test getLiveness
+# Run multiple selected operations.
+python3 scripts/api-tests.py --test createNote --test getNote
+# Run one collection or multiple series (aliases for collections).
+python3 scripts/api-tests.py --collection Notes
+python3 scripts/api-tests.py --series Sharing --series Revisions
+# Run all 127 operation cases and save a new JSON report.
+mkdir -p test-results
+python3 scripts/api-tests.py --all --report test-results/contract-results.json
+```
+
+Windows PowerShell:
+
+```powershell
+python scripts/api-tests.py --list
+python scripts/api-tests.py --test getLiveness
+python scripts/api-tests.py --test createNote --test getNote
+python scripts/api-tests.py --collection Notes
+python scripts/api-tests.py --series Sharing --series Revisions
+New-Item -ItemType Directory -Force test-results | Out-Null
+python scripts/api-tests.py --all --report test-results/contract-results.json
+```
+
+Selectors can be repeated or combined; duplicate operations are executed once per mode. If you disabled Swagger UI, add `--docs-disabled`. Reports must use a **new** filename. Set `--timeout` (1–150 seconds) for individual HTTP requests if necessary.
+
+**Failures do not stop the suite.** Every selected case reports PASS, FAIL or BLOCKED; prerequisite or request failures are isolated, and the runner continues with subsequent cases. Exit codes are 0 (all passed), 1 (one or more failed or blocked), and 2 (invalid arguments). Interrupting the process manually stops it. A report never implies that unexecuted cases passed.
+
+### Local accounts: no email delivery or confirmation
+
+Use Rauthy's registration option in the browser login flow. Local accounts use email-shaped identifiers, e.g. `alice@notes.invalid`, with a password, not real email addresses. The supplied configuration enables immediate password registration without mailbox verification. Neither SMTP nor Mailpit is required or deployed; self-service email recovery is unavailable. Rauthy administers account recovery. See [IDENTITY.md](docs/IDENTITY.md) for bootstrap administrator and client verification instructions. Existing databases retain their accounts; client bootstrap applies only to fresh databases.
+
+### Authenticated success and sharing tests
+
+Use a **disposable local deployment**, not production or a tunnel to production. Register three ordinary test users (`alice@notes.invalid`, `bob@notes.invalid`, `charlie@notes.invalid`). The OIDC helper opens a browser where you can register or sign in, then prints only the access token to stdout for shell capture. Use separate browser profiles or sign out between each login to obtain distinct users.
+
+Ubuntu/macOS (run each token command separately and complete its browser login):
+
+```sh
+export NOTES_ACCESS_TOKEN_A="$(python3 scripts/oidc-login.py)"
+export NOTES_ACCESS_TOKEN_B="$(python3 scripts/oidc-login.py)"
+export NOTES_ACCESS_TOKEN_C="$(python3 scripts/oidc-login.py)"
+python3 scripts/api-tests.py --test createNote --mode success --disposable
+python3 scripts/api-tests.py --collection Notes --mode success --disposable
+python3 scripts/api-tests.py --series Sharing --series Revisions --mode both --disposable
+python3 scripts/api-tests.py --all --mode both --disposable --report test-results/full-results.json
+unset NOTES_ACCESS_TOKEN_A NOTES_ACCESS_TOKEN_B NOTES_ACCESS_TOKEN_C
+```
+
+Windows PowerShell:
+
+```powershell
+$env:NOTES_ACCESS_TOKEN_A = python scripts/oidc-login.py
+$env:NOTES_ACCESS_TOKEN_B = python scripts/oidc-login.py
+$env:NOTES_ACCESS_TOKEN_C = python scripts/oidc-login.py
+python scripts/api-tests.py --test createNote --mode success --disposable
+python scripts/api-tests.py --collection Notes --mode success --disposable
+python scripts/api-tests.py --series Sharing --series Revisions --mode both --disposable
+python scripts/api-tests.py --all --mode both --disposable --report test-results/full-results.json
+Remove-Item Env:NOTES_ACCESS_TOKEN_A, Env:NOTES_ACCESS_TOKEN_B, Env:NOTES_ACCESS_TOKEN_C
+```
+
+`success` executes authenticated fixture cases and public routes; `both` runs both modes, with public routes once. A is required for authenticated tests, B for additional-user cases, C for third-recipient cases. Test resources are independently created for each case and may remain after testing. The runner will not intentionally purge user-supplied resource IDs. Tokens expire within five minutes; renew them before each longer run or divide testing into collections and repeat with fresh tokens. Expired tokens cause failures, not false passes. Automatic token refresh is not implemented. Use [API_TESTING.md](docs/API_TESTING.md) for all flags, and [API_CLIENTS.md](docs/API_CLIENTS.md) for Postman and Bruno.
+
+### Developer and qualification tests
+
+These host-side tests do not need a running Notes backend. They include HTTP-stub tests for the non-fail-fast API runner and mocked startup commands. Install the test-only Python requirements first. On Windows substitute `python` for `python3`.
+
+```sh
+python3 -m pip install -r scripts/api-client-test-requirements.txt
+python3 scripts/generate-api-clients.py --check
+python3 scripts/test-api-clients.py
+python3 scripts/test-api-tests.py
+python3 scripts/test-stand-up.py
+python3 scripts/test-backup-restore.py
+python3 scripts/test-production-preflight.py
+python3 scripts/test-readme-guard.py
+```
+
+See [Testing and qualification](#testing-and-qualification) for native Rust, PostgreSQL integration, security and recovery tests. The GitHub Actions workflows are included, but they require the real committed lockfile and other runtime prerequisites. A green host-side suite is not proof that the service compiles or runs.
+
 ## Project status
 
 **NOTE-15 final planned source candidate (release qualification blocked).** The basic note-taking REST service source is present: Rauthy/OIDC, users/teams, resource authorization, collections, note CRUD and all three content formats with atomic versioned snapshots. Revision listing, comparison and content restoration are present, together with note/collection sharing, editable recipients and permissions, explicit source-bound delegation and durable cascading revocation. Tags, private favorites/pins, note archiving, authorized duplication and owner-only trash/purge are also present. Authorized search, resource filtering and cursor sorting are present. Local attachment upload/download, revision references, logical duplication and durable cleanup are now implemented as candidates. OpenAPI, opt-in Swagger UI, generated cURL examples, Postman and Bruno collections now cover 127 operations. The shared note-taking milestone is implemented in source; runtime is unqualified. Cargo.lock has not been generated because Cargo and registry access were unavailable. NOTE-14 adds cold backup/isolated restore tooling, recovery fixtures, privilege audit and security scan preparation, plus readiness and qualification corrections. No live restore or vulnerability scan has passed. NOTE-15 adds a standalone production Compose profile with Caddy, strict HTTPS OIDC, production backup format and platform/hosting qualification instructions. The profile is untested and is not a qualified production release.
-
-## Quick start and testing
-
-- [One-command Docker startup](#docker-compose-primary-deployment-target-one-command)
-- [Selectable API test runner](docs/API_TESTING.md)
-- [Email-free account registration](docs/IDENTITY.md)
 
 ## Design and roadmap
 
@@ -104,12 +243,7 @@ Rust 1.95.0 (edition 2024); Python 3.10+ for basic developer scripts (3.12 recom
 
 ## Installation and native execution
 
-Clone the supplied Git bundle, preserving the candidate branch:
-
-```sh
-git clone -b feature/NOTE-15-one-shot Notes_Service_NOTE-15_OneShot.bundle notes-service
-cd notes-service
-```
+For native development (optional), use the same repository cloned from GitHub or opened in GitHub Desktop, with `main` checked out. The Docker quick start above is the recommended evaluation path.
 
 Install [Rustup](https://rustup.rs/) and Git on each platform:
 
@@ -147,40 +281,6 @@ cargo run --release --locked
 ```
 
 The default address is `127.0.0.1:8080`. Stop with Ctrl+C. On Unix, SIGTERM also requests graceful shutdown; on Windows Ctrl+Break is supported. Native app does not load `.env` files implicitly.
-
-## Docker Compose (primary deployment target): one command
-
-Install Docker Engine/Desktop with Compose v2, Python 3.10+ and cURL (for API tests). Start Docker, open a terminal at the repository root, then run:
-
-```sh
-python3 scripts/stand-up.py
-```
-
-Windows PowerShell:
-
-```powershell
-python scripts/stand-up.py
-```
-
-The command uses project `notes-dev`, resolves a missing `Cargo.lock` inside the pinned Rust container (Internet required for first build), initializes secrets without overwriting them, builds the service, provisions databases, applies migrations, starts Rauthy and the API, and checks actual discovery, signing keys and API readiness. No host Rust/PostgreSQL installation is required. Development Swagger UI is enabled unless `--no-docs` is passed. API: `http://127.0.0.1:8080`; identity: `http://localhost:8081`; Swagger: `http://127.0.0.1:8080/docs`. If `NOTES_HOST_PORT` is customized, use the actual URL printed by the command. A failed command exits nonzero; inspect `docker compose -p notes-dev logs` privately. No volume is deleted.
-
-The PostgreSQL bootstrap password is used only on initial database setup. Keep the seven generated secrets, existing lockfile and all volumes; protect the secrets directory and never commit secrets. Stop with `docker compose -p notes-dev stop`. Restart with the same startup command. **Do not use `down -v` except for intentionally destroying disposable data.**
-
-### Local accounts: no email delivery or confirmation
-
-Use the registration option on Rauthy's login screen and choose an email-shaped **login identifier** such as `alice@notes.invalid`, plus a password. This identifier is not a real mailbox. Registration is configured for immediate password enrollment without email verification. Rauthy still owns account creation and login. Neither SMTP nor Mailpit is required or deployed. Self-service email recovery is unavailable; use Rauthy's administrator-managed account recovery. For the first administrator and login steps, see [IDENTITY.md](docs/IDENTITY.md). The `notes.invalid` restriction is deliberate; a local user cannot claim a real email address as verified identity. Existing databases retain their users; bootstrap client settings apply only to fresh databases.
-
-### Run web API tests
-
-```sh
-python3 scripts/api-tests.py --list
-python3 scripts/api-tests.py --test getLiveness
-python3 scripts/api-tests.py --collection Notes
-python3 scripts/api-tests.py --series Sharing
-python3 scripts/api-tests.py --all --report api-test-results.json
-```
-
-Default `contract` mode checks public routes and unauthenticated denial on every protected route. Use `--mode success --disposable` for authenticated fixture cases, or `--mode both --disposable` for both. Register separate disposable test users A, B and C and obtain tokens as explained in [API_TESTING.md](docs/API_TESTING.md). Each test gets independent fixtures; a failure or missing prerequisite does not stop other cases. At the end, the command returns nonzero if any case failed or was blocked. Use `python` on Windows. These commands exercise actual HTTP requests, not a mock, when pointed at the running service.
 
 ## Production Compose (unqualified candidate)
 
@@ -432,7 +532,7 @@ These are separate operation examples, not an automatically executed script. In 
 
 ## Rauthy account setup and API authentication
 
-On a disposable local development deployment, visit `http://localhost:8081/auth/v1/admin` and obtain the initial generated admin password privately using `docker compose logs rauthy`. Change the password and create a non-admin test user. Use `http://localhost:8025` to receive verification and password-reset messages. The bundled public client `notes-cli` uses S256 PKCE with no client secret; self-registration is disabled. For full setup, client configuration, recovery, logout, external issuer settings and qualification steps see [IDENTITY.md](docs/IDENTITY.md).
+Follow [Local accounts: no email delivery or confirmation](#local-accounts-no-email-delivery-or-confirmation) and [IDENTITY.md](docs/IDENTITY.md) for registration and first administrator setup. The public `notes-cli` client uses authorization code with S256 PKCE and no client secret. Local users register directly with an `@notes.invalid` identifier and a password; there is no verification email or email password-reset service.
 
 Bash:
 
@@ -454,13 +554,13 @@ Postman/Bruno: configure `GET http://127.0.0.1:8080/api/v1/identity`, choose Bea
 
 ## Testing and qualification
 
-Bash: `bash scripts/check.sh`; PowerShell: `.\scripts\check.ps1`. These require Cargo.lock and run formatting, Clippy, tests and locked release build. Then `python scripts/smoke-native.py` runs actual HTTP and shutdown tests against the compiled binary. `python scripts/test-readme-guard.py` verifies marker parsing; `python scripts/check-readme-notes.py design-baseline` verifies the preserved user block against the original design baseline. For later updates use the latest committed pre-edit baseline, not necessarily design-baseline. CI defines native and Ubuntu Compose jobs; these are not test results.
+Bash: `bash scripts/check.sh`; PowerShell: `.\scripts\check.ps1`. These require Cargo.lock and run formatting, Clippy, tests and locked release build. Then `python scripts/smoke-native.py` runs actual HTTP and shutdown tests against the compiled binary. `python scripts/test-readme-guard.py` verifies marker parsing; `python scripts/check-readme-notes.py <pre-edit-commit>` verifies the exact user-owned block against the committed pre-edit version. Do not use the original `design-baseline` tag for current notes; the user intentionally updated that block. CI defines native and Ubuntu Compose jobs; these are not test results.
 
-If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only without the configured, migrated database. Run `docker compose run --rm --no-deps migrate` and `docker compose run --rm --no-deps --entrypoint bash db-bootstrap /tests/check.sh` against a disposable development stack for migration replay and real PostgreSQL constraint/role tests. See DATABASE.md for the opt-in upgrade and advisory-lock test. If bind fails, check for another process using port 8080 or set `NOTES_BIND` / `NOTES_HOST_PORT` as appropriate. For invalid configuration, inspect the mode and required environment variables; production rejects missing required services and development-only settings. See the implementation report for checks actually run and remaining blockers.
+If ready is 503, inspect its error code; `DATABASE_NOT_READY` is expected only without the configured, migrated database. Run `docker compose -p notes-dev run --rm --no-deps migrate` and `docker compose -p notes-dev run --rm --no-deps --entrypoint bash db-bootstrap /tests/check.sh` against a disposable development stack for migration replay and real PostgreSQL constraint/role tests. See DATABASE.md for the opt-in upgrade and advisory-lock test. If bind fails, check for another process using port 8080 or set `NOTES_BIND` / `NOTES_HOST_PORT` as appropriate. For invalid configuration, inspect the mode and required environment variables; production rejects missing required services and development-only settings. See the implementation report for checks actually run and remaining blockers.
 
 ## Git history
 
-`git log --all --graph --decorate --oneline` shows the actual design and implementation commits. NOTE-14 extends the NOTE-13 candidate branch. None of `note-01` through `note-14` is tagged complete; `main` remains the design baseline until qualification. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
+`main` contains the entire design and implementation commit history, including the NOTE-15 one-shot follow-up and reviewer documentation. It is an unqualified review branch, not a production release. `git log --graph --decorate --oneline main` shows the actual history. The original design baseline tag and prior commit identities are preserved. See [GitHub Desktop handoff](docs/GITHUB_HANDOFF.md) for publishing a private repository without reinitializing Git. Your Personal Project Notes block above is reserved for you; automated edits must preserve it byte-for-byte.
 
 ## License
 
