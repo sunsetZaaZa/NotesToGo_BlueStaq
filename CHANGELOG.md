@@ -1,5 +1,11 @@
 # Changelog
 
+## NOTE-10 candidate (unqualified)
+
+- Add same-owner tag management, scoped assignment, private favorites/pins and filtered lists.
+- Add versioned note archive/unarchive, authorized independent note/collection duplication, and owner-only confirmed trash purge.
+- Extend OpenAPI, examples, role checks and opt-in lifecycle integration tests; attachment-bearing duplication/purge remain blocked until NOTE-12.
+
 ## NOTE-09 candidate (unqualified)
 
 - Add editable note and collection share configurations, per-recipient permissions, source-bound delegation, individual leave and share history.
