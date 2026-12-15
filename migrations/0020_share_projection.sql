@@ -26,7 +26,7 @@ BEGIN
  'permissions',public.share_permission_json(g.permissions)) ORDER BY g.recipient_id)
  FROM public.share_recipients g WHERE g.share_id=s.id AND g.revoked_at IS NULL AND s.revoked_at IS NULL),'[]'::jsonb));
 END $$;
-CREATE FUNCTION public.share_list(mode text,target uuid,kind text,after_id uuid,page_size integer) RETURNS SETOF jsonb
+CREATE FUNCTION public.share_list(mode text,target uuid,target_kind text,after_id uuid,page_size integer) RETURNS SETOF jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $$
 DECLARE actor uuid:=public.acl_actor();
 BEGIN
@@ -42,7 +42,7 @@ BEGIN
   RETURN QUERY SELECT public.share_summary(s) FROM public.shares s WHERE s.grantor_id=actor
    AND public.share_can_inspect(s) AND (after_id IS NULL OR s.id>after_id) ORDER BY s.id LIMIT page_size;
  ELSIF mode='resource' THEN
-  IF NOT EXISTS(SELECT 1 FROM public.resources r WHERE r.id=target AND r.kind=kind AND (r.owner_id=actor OR (public.acl_mask(r.id)&1)=1)) THEN RAISE SQLSTATE 'P0404'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.resources r WHERE r.id=target AND r.kind=target_kind AND (r.owner_id=actor OR (public.acl_mask(r.id)&1)=1)) THEN RAISE SQLSTATE 'P0404'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.resources r WHERE r.id=target AND (r.owner_id=actor OR (public.acl_mask(r.id)&8)=8)) THEN RAISE SQLSTATE 'P0403'; END IF;
   RETURN QUERY SELECT public.share_summary(s) FROM public.shares s WHERE s.resource_id=target
    AND public.share_can_inspect(s) AND (after_id IS NULL OR s.id>after_id) ORDER BY s.id LIMIT page_size;
