@@ -76,7 +76,7 @@ Exact direct dependency pins are in `Cargo.toml`; full transitive versions requi
 | jsonwebtoken | 9.3.1 | Ed25519 JWT signature and claims verification |
 | reqwest | 0.12.28 | OIDC discovery and JWKS requests using Rustls |
 
-Rust 1.95.0 (edition 2024); Python 3.10+ for developer scripts; Git; Docker Engine/Desktop with Compose v2 for containers. PostgreSQL 17.12 is the development container pin. Development images: Rauthy 0.38.3 and Mailpit 1.27.0. Image pulls and dependency resolution are not yet qualified.
+Rust 1.95.0 (edition 2024); Python 3.10+ for basic developer scripts (3.12 recommended for all qualification tests); Git; Docker Engine/Desktop with Compose v2 for containers. PostgreSQL 17.12 is the development container pin. Development images: Rauthy 0.38.3 and Mailpit 1.27.0. Image pulls and dependency resolution are not yet qualified.
 
 ## Installation and native execution
 
