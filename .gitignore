@@ -1,0 +1,11 @@
+/target/
+/.env
+/.env.*
+!/.env.example
+/secrets/
+/data/
+/backups/
+*.pem
+*.key
+.DS_Store
+Thumbs.db
