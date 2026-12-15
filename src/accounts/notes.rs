@@ -4,7 +4,7 @@ use super::*;
 use super::note_content::validate;
 
 const METADATA:&str="jsonb_build_object('id',r.id,'ownerId',r.owner_id,'createdBy',r.created_by,'parentId',public.acl_visible_parent(r.id),'title',n.title,'contentFormat',n.content_format,'contentSchemaVersion',n.content_schema_version,'version',r.version,'archivedAt',r.archived_at,'effectivelyArchived',public.collection_effectively_archived(r.id),'createdAt',r.created_at,'updatedAt',r.updated_at,'permissions',public.acl_mask(r.id))";
-async fn get_one(s:&mut Session<'_>,target:Uuid)->Result<Value> {
+pub(super) async fn get_one(s:&mut Session<'_>,target:Uuid)->Result<Value> {
     crate::authorization::require(&mut s.tx,target,&[crate::authorization::Capability::Read]).await?;
     sqlx::query_scalar(&format!("SELECT {METADATA} || jsonb_build_object('content',n.content) FROM public.resources r JOIN public.notes n ON n.resource_id=r.id WHERE r.id=$1"))
         .bind(target).fetch_optional(&mut *s.tx).await?.ok_or(MISSING)

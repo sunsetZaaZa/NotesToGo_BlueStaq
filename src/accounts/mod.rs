@@ -116,6 +116,7 @@ mod invitations;
 mod collections;
 mod note_content;
 mod notes;
+mod revisions;
 fn ok(value:Value) -> Result<(Status,Value)> { Ok((Status::OK,value)) }
 fn created(value:Value) -> Result<(Status,Value)> { Ok((Status::CREATED,value)) }
 fn empty() -> Result<(Status,Value)> { Ok((Status::NO_CONTENT,Value::Null)) }
@@ -126,6 +127,10 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/api/v1/notes/{id}",get(notes::get_note).patch(notes::update).delete(notes::remove).layer(axum::extract::DefaultBodyLimit::max(3*1024*1024)))
         .route("/api/v1/notes/{id}/move",post(notes::move_note))
         .route("/api/v1/notes/{id}/restore",post(notes::restore))
+        .route("/api/v1/notes/{id}/revisions",get(revisions::list))
+        .route("/api/v1/notes/{id}/revisions/compare",get(revisions::compare))
+        .route("/api/v1/notes/{id}/revisions/{version}",get(revisions::get_revision))
+        .route("/api/v1/notes/{id}/revisions/{version}/restore",post(revisions::restore))
         .route("/api/v1/collections",get(collections::list).post(collections::create))
         .route("/api/v1/collections/{id}",get(collections::get_collection).patch(collections::update).delete(collections::remove))
         .route("/api/v1/collections/{id}/children",get(collections::children))
