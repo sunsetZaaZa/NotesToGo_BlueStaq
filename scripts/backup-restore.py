@@ -61,7 +61,8 @@ def verify(directory):
     manifest = directory / 'manifest.json'
     require(regular(manifest) and manifest.stat().st_size <= 65536, 'Backup manifest missing or oversized')
     data = json.loads(manifest.read_text(encoding='utf-8'))
-    require(data.get('format') == 1 and data.get('mode') == 'cold-compose', 'Unsupported backup format')
+    require(isinstance(data, dict) and data.get('format') == 1 and data.get('mode') == 'cold-compose', 'Unsupported backup format')
+    require(isinstance(data.get('project'), str) and re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,62}', data['project']), 'Invalid source project')
     require(set(data.get('files', {})) == FILES, 'Incomplete backup inventory')
     require(set(p.name for p in directory.iterdir()) == FILES | {'manifest.json'}, 'Unexpected backup files')
     require(set(data.get('images', {})) == set(IMAGES), 'Missing image identities')
@@ -75,6 +76,7 @@ def verify(directory):
         if name.endswith('.tar'):
             archive_check(file)
         else:
+            require(file.stat().st_size <= 65, 'Invalid secret file size')
             secret = file.read_bytes()
             pattern = rb'[A-Za-z0-9+/]{43}=\n' if name == 'secret-rauthy_encryption_key' else rb'[0-9a-f]{64}\n'
             require(re.fullmatch(pattern, secret), 'Invalid secret file format')
@@ -145,7 +147,7 @@ class Compose:
 
 
 def source_tree():
-    require(not run(['git', 'status', '--porcelain', '--untracked-files=no'], capture=True), 'Use an unchanged committed source checkout')
+    require(not run(['git', 'status', '--porcelain', '--untracked-files=normal'], capture=True), 'Use an unchanged committed source checkout')
     return run(['git', 'rev-parse', 'HEAD^{tree}'], capture=True)
 
 
@@ -163,6 +165,7 @@ def backup(project, directory):
     images = {s: project.image(s) for s in IMAGES}
     project.clean_database(images['postgres'])
     directory.mkdir(mode=0o700, parents=False, exist_ok=False)
+    require((ROOT / 'secrets').is_dir() and not (ROOT / 'secrets').is_symlink(), 'Missing or unsafe secrets directory')
     for name in SECRETS:
         private_copy(ROOT / 'secrets' / name, directory / ('secret-' + name))
     for name in VOLUMES:
@@ -178,6 +181,11 @@ def backup(project, directory):
                 'files': {name: {'bytes': (directory / name).stat().st_size, 'sha256': digest(directory / name)} for name in sorted(FILES)}}
     with (directory / 'manifest.json').open('x', encoding='utf-8') as f:
         json.dump(manifest, f, indent=2, sort_keys=True); f.write('\n'); f.flush(); os.fsync(f.fileno())
+    if os.name == 'posix':
+        for path in (directory, directory.parent):
+            fd = os.open(path, os.O_RDONLY)
+            try: os.fsync(fd)
+            finally: os.close(fd)
     verify(directory)
     print('PASS: cold backup written and verified (confidential plaintext; restore drill still required)')
 
