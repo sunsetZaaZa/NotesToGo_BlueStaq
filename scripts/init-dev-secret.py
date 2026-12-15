@@ -18,6 +18,6 @@ for name in ("postgres_bootstrap_password", "notes_runtime_password", "notes_mig
             raise SystemExit("Existing secret is not a nonempty regular file; inspect it manually.")
         print(f"Existing {name} preserved.")
     else:
-        with os.fdopen(fd, "w", encoding="ascii") as handle:
+        with os.fdopen(fd, "w", encoding="ascii", newline="\n") as handle:
             handle.write(secrets.token_hex(32) + "\n")
         print(f"Created {name}; keep it private.")

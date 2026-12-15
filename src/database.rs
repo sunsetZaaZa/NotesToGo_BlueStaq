@@ -58,7 +58,7 @@ pub fn runtime_pool() -> Result<Option<PgPool>, DatabaseError> {
         .acquire_timeout(Duration::from_secs(2))
         .after_connect(|conn, _| Box::pin(async move {
             // Default deny: never run the API with owner, superuser or BYPASSRLS privileges.
-            let allowed: bool = sqlx::query_scalar("SELECT current_user = 'notes_runtime' AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb) FROM pg_catalog.pg_roles WHERE rolname = current_user")
+            let allowed: bool = sqlx::query_scalar("SELECT current_database() = 'notes_service' AND current_user = 'notes_runtime' AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb) FROM pg_catalog.pg_roles WHERE rolname = current_user")
                 .fetch_one(&mut *conn).await?;
             if !allowed { return Err(sqlx::Error::Protocol("unexpected database role".into())); }
             sqlx::query("SET statement_timeout = '5s'").execute(&mut *conn).await?;
@@ -76,7 +76,7 @@ pub async fn schema_ready(pool: &PgPool) -> bool {
         let rows: Vec<(i64, Vec<u8>, bool)> = sqlx::query_as(
             "SELECT version, checksum, success FROM public._sqlx_migrations ORDER BY version",
         ).fetch_all(pool).await.ok()?;
-        let expected: Vec<_> = MIGRATOR.iter().collect();
+        let expected = MIGRATOR.iter();
         if rows.len() != expected.len() { return Some(false); }
         Some(rows.iter().zip(expected).all(|((version,checksum,success),migration)|
             *success && *version == migration.version && checksum.as_slice() == migration.checksum.as_ref()))
@@ -91,14 +91,14 @@ pub async fn migrate_from_env() -> Result<(), DatabaseError> {
     let opts = options(&url)?;
     let result = tokio::time::timeout(Duration::from_secs(120), async {
         let mut conn = PgConnection::connect_with(&opts).await.map_err(|_| DatabaseError("migration database connection failed"))?;
-        let allowed: bool = sqlx::query_scalar("SELECT current_user = 'notes_migrator' AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb) FROM pg_catalog.pg_roles WHERE rolname = current_user")
+        let allowed: bool = sqlx::query_scalar("SELECT current_database() = 'notes_service' AND current_user = 'notes_migrator' AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb) FROM pg_catalog.pg_roles WHERE rolname = current_user")
             .fetch_one(&mut conn).await.map_err(|_| DatabaseError("migration role verification failed"))?;
         if !allowed { return Err(DatabaseError("migration requires notes_migrator role")); }
         // SQLx creates _sqlx_migrations in the first schema on search_path.
         sqlx::query("SET search_path = public, pg_catalog").execute(&mut conn).await.map_err(|_| DatabaseError("migration search path failed"))?;
         sqlx::query("SET lock_timeout = '10s'").execute(&mut conn).await.map_err(|_| DatabaseError("migration lock timeout setup failed"))?;
         sqlx::query("SET statement_timeout = '60s'").execute(&mut conn).await.map_err(|_| DatabaseError("migration statement timeout setup failed"))?;
-        MIGRATOR.run_direct(&mut conn).await.map_err(|_| DatabaseError("migration failed; inspect PostgreSQL privately"))?;
+        MIGRATOR.run(&mut conn).await.map_err(|_| DatabaseError("migration failed; inspect PostgreSQL privately"))?;
         conn.close().await.map_err(|_| DatabaseError("migration connection close failed"))?;
         Ok(())
     }).await;

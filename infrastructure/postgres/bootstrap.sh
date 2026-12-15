@@ -5,7 +5,12 @@ umask 077
 read_secret() {
   local value
   value=$(cat "/run/secrets/$1")
-  [[ "$value" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid generated database secret' >&2; return 1; }
+  if [[ "$1" == postgres_bootstrap_password && "$value" == *$'\r' ]]; then
+    # NOTE-01 on Windows could write CRLF; PostgreSQL file_env preserves CR.
+    [[ "${value%$'\r'}" =~ ^[0-9a-f]{64}$ ]] || return 1
+  else
+    [[ "$value" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid generated database secret' >&2; return 1; }
+  fi
   printf '%s' "$value"
 }
 PGPASSWORD=$(read_secret postgres_bootstrap_password)

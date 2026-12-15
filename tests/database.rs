@@ -19,7 +19,7 @@ async fn migration_upgrade_and_locking() {
     fs::create_dir(&dir).unwrap();
     fs::copy(Path::new("migrations/0001_identity_teams.sql"), dir.join("0001_identity_teams.sql")).unwrap();
     let prefix = Migrator::new(dir.as_path()).await.unwrap();
-    prefix.run_direct(&mut conn).await.unwrap();
+    prefix.run(&mut conn).await.unwrap();
     fs::remove_dir_all(dir).unwrap();
     assert!(!schema_ready(&pool).await);
     let (a,b) = tokio::join!(migrate_from_env(), migrate_from_env());
