@@ -946,3 +946,22 @@ async fn attachment_abandoned_stage_and_revoked_publication() {
     assert!(!root.join(format!("{key}.blob")).exists());let remains:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM public.attachments WHERE id=$1)").bind(id).fetch_one(&mut admin).await.unwrap();assert!(!remains);
     drop(store);std::fs::remove_dir_all(root).unwrap();task.abort();
 }
+
+#[tokio::test]
+#[ignore = "requires migrated disposable PostgreSQL and synthetic provider"]
+async fn readiness_requires_configured_storage() {
+    let pool=notes_service::database::runtime_pool().unwrap().unwrap();
+    assert!(notes_service::database::schema_ready(&pool).await);
+    let (_,provider,task)=mock().await;
+    let response=router_with_services(Some(pool.clone()),Some(provider.clone())).oneshot(Request::builder().uri("/health/ready").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.status(),StatusCode::SERVICE_UNAVAILABLE);
+    let body:Value=serde_json::from_slice(&to_bytes(response.into_body(),4096).await.unwrap()).unwrap();
+    assert_eq!(body["error"]["code"],"STORAGE_NOT_READY");
+    let root=std::env::temp_dir().join(format!("notes-readiness-{}",uuid::Uuid::new_v4()));
+    let storage=notes_service::storage::LocalStorage::open(&root).unwrap();
+    let app=notes_service::router_with_storage(Some(pool.clone()),Some(provider),Some(storage.clone()));
+    let response=app.oneshot(Request::builder().uri("/health/ready").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.status(),StatusCode::OK);
+    drop(storage);std::fs::remove_dir_all(root).unwrap();
+    pool.close().await;task.abort();
+}
