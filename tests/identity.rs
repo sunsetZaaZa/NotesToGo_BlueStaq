@@ -228,6 +228,9 @@ async fn all_application_routes_require_an_authenticated_actor() {
     let app=router_with_services(None,None);
     let id="00000000-0000-0000-0000-000000000001";
     for (method,path) in [
+        ("GET","/api/v1/notes".into()),("POST","/api/v1/notes".into()),
+        ("GET",format!("/api/v1/notes/{id}")),("PATCH",format!("/api/v1/notes/{id}")),("DELETE",format!("/api/v1/notes/{id}")),
+        ("POST",format!("/api/v1/notes/{id}/move")),("POST",format!("/api/v1/notes/{id}/restore")),
         ("GET","/api/v1/collections".into()),("POST","/api/v1/collections".into()),
         ("GET",format!("/api/v1/collections/{id}")),("PATCH",format!("/api/v1/collections/{id}")),("DELETE",format!("/api/v1/collections/{id}")),
         ("GET",format!("/api/v1/collections/{id}/children")),("GET",format!("/api/v1/collections/{id}/notes")),
@@ -354,4 +357,85 @@ async fn collection_hierarchy_sharing_and_atomic_lifecycle() {
     api(&app,"POST",base,&a,Some(json!({"name":"Move child","parentId":shallow["id"]})),StatusCode::CREATED).await;
     api(&app,"POST",&format!("{base}/{}/move",id(&shallow)),&a,Some(json!({"expectedVersion":1,"parentId":parent})),StatusCode::UNPROCESSABLE_ENTITY).await;
     task.abort(); pool.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable migrated PostgreSQL; synthetic OIDC, not real Rauthy"]
+async fn note_formats_crud_permissions_and_atomic_snapshots() {
+    use notes_service::database::{runtime_pool,schema_ready};
+    use sqlx::{Connection,PgConnection};
+    use uuid::Uuid;
+    assert_eq!(std::env::var("NOTES_TEST_FRESH_DATABASE").as_deref(),Ok("1"));
+    let pool=runtime_pool().unwrap().unwrap();assert!(schema_ready(&pool).await);
+    let (mock,provider,task)=mock().await;let app=router_with_services(Some(pool.clone()),Some(provider));
+    let token=|sub:&str|{let mut c=claims(&mock.issuer);c["sub"]=json!(sub);signed(&c,"one","at+jwt",TEST_PRIVATE_1)};
+    let a=token("notes-alice");let b=token("notes-bob");let c=token("notes-charlie");
+    let id=|v:&Value|Uuid::parse_str(v["id"].as_str().unwrap()).unwrap();
+    let alice=id(&api(&app,"GET","/api/v1/users/me",&a,None,StatusCode::OK).await);
+    let bob=id(&api(&app,"GET","/api/v1/users/me",&b,None,StatusCode::OK).await);
+    let charlie=id(&api(&app,"GET","/api/v1/users/me",&c,None,StatusCode::OK).await);
+    let shared=id(&api(&app,"POST","/api/v1/collections",&a,Some(json!({"name":"Shared"})),StatusCode::CREATED).await);
+    let private=id(&api(&app,"POST","/api/v1/collections",&a,Some(json!({"name":"Private"})),StatusCode::CREATED).await);
+    let foreign=id(&api(&app,"POST","/api/v1/collections",&b,Some(json!({"name":"Foreign"})),StatusCode::CREATED).await);
+    let base="/api/v1/notes";
+    let plain=json!({"text":"  世界\r\n\n end  "});
+    let md=json!({"text":"# Planning\n\n- [x] task\n\n| A | B |\n| --- | --- |\n| x | y |\n\n`code`"});
+    let rich=json!({"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"é文","marks":[{"type":"bold"}]}]}]});
+    let make=|format:&str,content:Value,parent:Option<Uuid>|json!({"title":"Test","contentFormat":format,"contentSchemaVersion":1,"content":content,"collectionId":parent});
+    let mut ids=Vec::new();
+    for (format,content,parent) in [("plain_text",plain.clone(),None),("markdown",md.clone(),Some(private)),("rich_text",rich.clone(),Some(private))] {
+        let v=api(&app,"POST",base,&a,Some(make(format,content.clone(),parent)),StatusCode::CREATED).await;
+        let target=id(&v);ids.push(target);assert_eq!(v["version"],1);assert_eq!(v["content"],content);assert_eq!(v["parentId"],json!(parent));
+        let p=format!("{base}/{target}");assert_eq!(api(&app,"GET",&p,&a,None,StatusCode::OK).await["content"],content);
+        api(&app,"GET",&p,&b,None,StatusCode::NOT_FOUND).await;
+        api(&app,"PATCH",&p,&b,Some(json!({"expectedVersion":1,"title":"Bad"})),StatusCode::NOT_FOUND).await;
+        api(&app,"DELETE",&format!("{p}?expectedVersion=1"),&b,None,StatusCode::NOT_FOUND).await;
+    }
+    let target=ids[0];let path=format!("{base}/{target}");
+    assert_eq!(api(&app,"GET",base,&b,None,StatusCode::OK).await["items"],json!([]));
+    let page=api(&app,"GET",&format!("{base}?rootOnly=true"),&a,None,StatusCode::OK).await;
+    assert_eq!(page["items"].as_array().unwrap().len(),1);assert!(page["items"][0].get("content").is_none());
+    let page=api(&app,"GET",&format!("{base}?collectionId={private}"),&a,None,StatusCode::OK).await;
+    assert_eq!(page["items"].as_array().unwrap().len(),2);
+    for (format,content) in [("html",plain.clone()),("plain_text",json!({"text":"x","extra":true})),("markdown",json!({"text":"[bad](javascript:evil)"})),("rich_text",json!({"type":"doc","content":[{"type":"attachment","attrs":{"id":target}}]}))] {
+        api(&app,"POST",base,&a,Some(make(format,content,None)),StatusCode::UNPROCESSABLE_ENTITY).await;
+    }
+    api(&app,"POST",base,&a,Some(make("plain_text",plain.clone(),Some(foreign))),StatusCode::NOT_FOUND).await;
+    api(&app,"PATCH",&path,&a,Some(json!({"expectedVersion":1,"content":plain})),StatusCode::BAD_REQUEST).await;
+    api(&app,"PATCH",&path,&a,Some(json!({"expectedVersion":1,"title":null})),StatusCode::BAD_REQUEST).await;
+    api(&app,"PATCH",&path,&a,Some(json!({"expectedVersion":1,"contentFormat":"markdown","contentSchemaVersion":1,"content":md})),StatusCode::OK).await;
+    api(&app,"PATCH",&path,&a,Some(json!({"expectedVersion":1,"title":"stale"})),StatusCode::CONFLICT).await;
+    let req=|title:&str|Request::builder().method("PATCH").uri(path.as_str()).header("authorization",format!("Bearer {a}")).header("content-type","application/json").body(Body::from(json!({"expectedVersion":2,"title":title}).to_string())).unwrap();
+    let (x,y)=tokio::join!(app.clone().oneshot(req("first")),app.clone().oneshot(req("second")));
+    let statuses=[x.unwrap().status(),y.unwrap().status()];assert!(statuses.contains(&StatusCode::OK)&&statuses.contains(&StatusCode::CONFLICT));
+    let mut admin=PgConnection::connect(&std::env::var("NOTES_MIGRATION_DATABASE_URL").unwrap()).await.unwrap();
+    // Privileged fixture only: NOTE-09 will provide the public sharing mutation API.
+    let mut tx=admin.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock($1)").bind(0x4e4f_5445_535f_4150_i64).execute(&mut *tx).await.unwrap();
+    for (scope,kind,recipient,perm) in [(target,"note",bob,3),(shared,"collection",charlie,129),(foreign,"collection",alice,1023)] {
+        let owner=if scope==foreign {bob}else{alice};
+        let share:Uuid=sqlx::query_scalar("INSERT INTO public.shares(resource_id,owner_id,resource_kind,grantor_id) VALUES($1,$2,$3,$2) RETURNING id").bind(scope).bind(owner).bind(kind).fetch_one(&mut *tx).await.unwrap();
+        sqlx::query("INSERT INTO public.share_recipients(share_id,grantor_id,owner_id,resource_kind,recipient_id,permissions) VALUES($1,$2,$2,$3,$4,$5)").bind(share).bind(owner).bind(kind).bind(recipient).bind(perm).execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
+    api(&app,"GET",&path,&b,None,StatusCode::OK).await;
+    api(&app,"DELETE",&format!("{path}?expectedVersion=3"),&b,None,StatusCode::FORBIDDEN).await;
+    api(&app,"PATCH",&path,&b,Some(json!({"expectedVersion":3,"title":"Bob edit"})),StatusCode::OK).await;
+    api(&app,"POST",&format!("{path}/move"),&b,Some(json!({"expectedVersion":4,"collectionId":shared,"confirmExposure":true})),StatusCode::FORBIDDEN).await;
+    api(&app,"POST",&format!("{path}/move"),&a,Some(json!({"expectedVersion":4,"collectionId":foreign,"confirmExposure":true})),StatusCode::UNPROCESSABLE_ENTITY).await;
+    api(&app,"POST",&format!("{path}/move"),&a,Some(json!({"expectedVersion":4,"collectionId":shared})),StatusCode::PRECONDITION_FAILED).await;
+    api(&app,"POST",&format!("{path}/move"),&a,Some(json!({"expectedVersion":4,"collectionId":shared,"confirmExposure":true})),StatusCode::OK).await;
+    api(&app,"GET",&path,&c,None,StatusCode::OK).await;
+    api(&app,"PATCH",&path,&c,Some(json!({"expectedVersion":5,"title":"No edit"})),StatusCode::FORBIDDEN).await;
+    api(&app,"POST",base,&c,Some(make("plain_text",plain.clone(),Some(shared))),StatusCode::PRECONDITION_FAILED).await;
+    let mut child=make("plain_text",plain.clone(),Some(shared));child["acceptInheritedAccess"]=json!(true);
+    let v=api(&app,"POST",base,&c,Some(child),StatusCode::CREATED).await;assert_eq!(v["ownerId"],json!(alice));assert_eq!(v["createdBy"],json!(charlie));
+    api(&app,"DELETE",&format!("{path}?expectedVersion=5"),&a,None,StatusCode::NO_CONTENT).await;
+    api(&app,"GET",&path,&b,None,StatusCode::NOT_FOUND).await;
+    api(&app,"POST",&format!("{path}/restore"),&a,Some(json!({"expectedVersion":6})),StatusCode::PRECONDITION_FAILED).await;
+    api(&app,"POST",&format!("{path}/restore"),&a,Some(json!({"expectedVersion":6,"confirmExposure":true})),StatusCode::OK).await;
+    let revisions:Vec<i64>=sqlx::query_scalar("SELECT version FROM public.note_revisions WHERE note_id=$1 ORDER BY version").bind(target).fetch_all(&mut admin).await.unwrap();assert_eq!(revisions,vec![1,2,3,4,5,6,7]);
+    let original:Value=sqlx::query_scalar("SELECT content FROM public.note_revisions WHERE note_id=$1 AND version=1").bind(target).fetch_one(&mut admin).await.unwrap();assert_eq!(original,plain);
+    let search:String=sqlx::query_scalar("SELECT search_text FROM public.notes WHERE resource_id=$1").bind(target).fetch_one(&mut admin).await.unwrap();assert!(search.contains("Planning")&&search.contains("task"));
+    task.abort();pool.close().await;
 }
